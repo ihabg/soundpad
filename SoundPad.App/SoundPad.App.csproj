@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>1.20.1</Version>
+    <Version>1.21.0</Version>
   </PropertyGroup>
 
   <!-- Suppress the global implicit usings that UseWindowsForms injects
@@ -32,6 +32,13 @@
   </PropertyGroup>
   <ItemGroup Condition="Exists('Resources\app.ico')">
     <Content Include="Resources\app.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <!-- VB-CABLE by VB-Audio, distributed unmodified (see ThirdParty\VB-CABLE\ABOUT.txt) -->
+  <ItemGroup>
+    <Content Include="ThirdParty\**\*.*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

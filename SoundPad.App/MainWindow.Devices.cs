@@ -135,6 +135,7 @@ public partial class MainWindow
         bool ok = RefreshMonitorOutput(outputs, ref message);
         ok &= RefreshVirtualOutput([AudioDevice.None, .. outputs], ref message);
         ok &= RefreshMicrophone(mics, ref message);
+        SelectCableWhenReady();
         RefreshRoutingWizard();
         if (message is not null)
         {

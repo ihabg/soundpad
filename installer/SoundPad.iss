@@ -9,7 +9,7 @@
 
 #define AppName      "SoundPad"
 #ifndef AppVersion
-#define AppVersion   "1.20.1"
+#define AppVersion   "1.21.0"
 #endif
 #define AppPublisher "Kebab"
 #define AppExeName   "SoundPad.App.exe"
@@ -65,6 +65,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 ; ── Tasks (optional steps the user can choose during install) ─────────────────
 
 [Tasks]
+; The virtual microphone needs administrator permission and one restart. Skipped when present.
+Name: "cable"; \
+  Description: "Set up the virtual microphone, so Discord and games can hear SoundPad%nUses VB-CABLE by VB-Audio (www.vb-cable.com), a donationware. Needs permission and one restart."; \
+  GroupDescription: "Virtual microphone:"; \
+  Check: not CableInstalled
 ; Desktop shortcut is opt-in so the user's desktop stays clean by default.
 Name: "desktopicon"; \
   Description: "{cm:CreateDesktopIcon}"; \
@@ -112,3 +117,95 @@ Filename: "{app}\{#AppExeName}"; \
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
+
+; ── Virtual microphone ────────────────────────────────────────────────────────
+;
+; SoundPad itself installs the unmodified VB-CABLE package (--setup-cable), so the
+; installer, the Set Up button and the portable version all work the same way.
+
+[Code]
+const
+  CableUninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\VB:VBCABLE {87459874-1236-4469}';
+  CableDriverKey    = 'SYSTEM\CurrentControlSet\Services\VBAudioVACMME';
+  ExitRestart       = 3010;
+  ExitCancelled     = 1602;
+
+var
+  CableHandled: Boolean;
+  CableNeedsRestart: Boolean;
+
+function CableUninstaller: String;
+begin
+  Result := '';
+  if IsWin64 then
+    RegQueryStringValue(HKLM64, CableUninstallKey, 'UninstallString', Result);
+  if Result = '' then
+    RegQueryStringValue(HKLM32, CableUninstallKey, 'UninstallString', Result);
+  Result := RemoveQuotes(Result);
+end;
+
+function CableInstalled: Boolean;
+begin
+  Result := (CableUninstaller <> '') and RegKeyExists(HKLM, CableDriverKey);
+end;
+
+procedure SetUpCable;
+var
+  ExitCode: Integer;
+begin
+  { Never install a driver from a silent update. }
+  if CableHandled or WizardSilent or not WizardIsTaskSelected('cable') then
+    exit;
+  CableHandled := True;
+  WizardForm.StatusLabel.Caption := 'Setting up the virtual microphone. Windows may ask for permission...';
+  if not ExecAsOriginalUser(ExpandConstant('{app}\{#AppExeName}'), '--setup-cable', '', SW_SHOW, ewWaitUntilTerminated, ExitCode) then
+    ExitCode := -1;
+  Log(Format('Virtual microphone setup returned %d', [ExitCode]));
+  if ExitCode = ExitRestart then
+    CableNeedsRestart := True
+  else if ExitCode <> 0 then
+  begin
+    if ExitCode = ExitCancelled then
+      MsgBox('The virtual microphone was not set up. SoundPad works, but Discord and games cannot hear it yet.' + #13#10#13#10 +
+             'You can set it up at any time in SoundPad under Settings > Discord / Game Routing.', mbInformation, MB_OK)
+    else
+      MsgBox('Windows did not install the virtual microphone. SoundPad itself is installed.' + #13#10#13#10 +
+             'Restart your PC, then try again in SoundPad under Settings > Discord / Game Routing.', mbError, MB_OK);
+  end;
+end;
+
+{ Called once all files are installed, and before ssPostInstall. The cable has to be set up
+  here, because this is the only moment when Setup can learn that a restart is needed. }
+function NeedRestart: Boolean;
+begin
+  SetUpCable;
+  Result := CableNeedsRestart;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  { Setup does not ask when something else already needs a restart. }
+  if CurStep = ssPostInstall then
+    SetUpCable;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  State: AnsiString;
+  ExitCode: Integer;
+begin
+  if (CurUninstallStep <> usUninstall) or UninstallSilent or not CableInstalled then
+    exit;
+  { Only offer to remove a cable that SoundPad installed. Other apps may use it too. }
+  if not LoadStringFromFile(ExpandConstant('{userappdata}\SoundPad\cable-setup.json'), State) then
+    exit;
+  if Pos('"InstalledBySoundPad":true', String(State)) = 0 then
+    exit;
+  if MsgBox('Also remove the virtual microphone (VB-CABLE)?' + #13#10#13#10 +
+            'Choose No if Discord, OBS or another app still uses CABLE Input or CABLE Output.',
+            mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+  begin
+    MsgBox('The VB-CABLE window opens next. Choose Remove Driver, then restart Windows.', mbInformation, MB_OK);
+    ShellExec('runas', CableUninstaller, '', '', SW_SHOW, ewWaitUntilTerminated, ExitCode);
+  end;
+end;

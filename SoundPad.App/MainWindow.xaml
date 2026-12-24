@@ -759,6 +759,27 @@
                                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                            Margin="0,0,0,16"/>
 
+                                <!-- Virtual microphone -->
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="CableStatusDot" Text="●" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="Virtual microphone" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                        <TextBlock x:Name="CableStatusText" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                    </StackPanel>
+                                    <ui:Button x:Name="CableSetupButton" Grid.Column="2" Content="Set Up" Appearance="Primary" MinWidth="100"
+                                               Margin="16,0,0,0" VerticalAlignment="Center" Click="SetUpCable_Click"/>
+                                </Grid>
+                                <TextBlock FontSize="11" Margin="20,0,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorTertiaryBrush}">
+                                    <Run Text="Uses VB-CABLE by VB-Audio. VB-CABLE is a donationware, all participations are welcome:"/>
+                                    <Hyperlink Click="OpenCableWebsite_Click" Foreground="{DynamicResource TextFillColorSecondaryBrush}">www.vb-cable.com</Hyperlink>
+                                </TextBlock>
+
+                                <Border Height="1"
+                                        Background="{DynamicResource CardBorderBrush}"
+                                        Margin="0,16,0,16"/>
+
                                 <!-- Routing status rows -->
                                 <TextBlock Text="ROUTING STATUS"
                                            FontSize="10"
@@ -848,13 +869,6 @@
                                            TextWrapping="Wrap"
                                            Margin="0,4,0,0"/>
 
-                                <TextBlock x:Name="WizardNoCableWarning"
-                                           Visibility="Collapsed"
-                                           Text="⚠  No virtual cable device detected. Install VB-CABLE or Voicemeeter so Discord can hear SoundPad."
-                                           FontSize="11"
-                                           Foreground="{DynamicResource SystemFillColorCautionBrush}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,4,0,0"/>
 
                                 <Border Height="1"
                                         Background="{DynamicResource CardBorderBrush}"
@@ -926,7 +940,7 @@
                                                VerticalAlignment="Center"
                                                Margin="12,0,0,0"
                                                TextWrapping="Wrap"
-                                               Text="Plays a 440 Hz tone to Virtual Output only — check that Discord hears it"/>
+                                               Text="Plays a tone to Virtual Output only and checks that it comes through the virtual microphone"/>
                                 </StackPanel>
 
                                 <Border Height="1"

@@ -1,0 +1,13 @@
+VB-CABLE Virtual Audio Device
+=============================
+
+SoundPad uses VB-CABLE by VB-Audio Software as its virtual microphone.
+
+Origin:   www.vb-cable.com
+Author:   Vincent Burel, VB-Audio Software (www.vb-audio.com)
+Package:  VBCABLE_Driver_Pack46.zip, included unmodified. Its license is in readme.txt inside it.
+
+VB-CABLE is a donationware, all participations are welcome.
+If you find it useful, please support VB-Audio at www.vb-cable.com.
+Use in companies and organizations may need a paid license:
+https://vb-audio.com/Services/licensing.htm

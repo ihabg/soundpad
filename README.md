@@ -1,7 +1,7 @@
 # SoundPad
 
 A Windows soundboard app with a dark comic-inspired interface, bold ink outlines, and yellow/cyan accents.
-Play sounds to any output device, route them through Discord via VB-CABLE, and assign global hotkeys so your hands never leave the keyboard.
+Play sounds to any output device, route them into Discord and games with the included virtual microphone, and assign global hotkeys so your hands never leave the keyboard.
 
 ---
 
@@ -50,11 +50,12 @@ Play sounds to any output device, route them through Discord via VB-CABLE, and a
 
 ## Installation
 
-1. Download **SoundPad-Setup-1.20.1.exe** from the Releases page.
+1. Download **SoundPad-Setup-1.21.0.exe** from the Releases page.
 2. Run the installer. No administrator password is needed — it installs per-user to  
    `%LocalAppData%\Programs\SoundPad`.
-3. Optionally tick **Create a Desktop shortcut** during setup.
-4. Click **Launch SoundPad** at the end of the wizard, or find it in the Start Menu.
+3. Keep **Set up the virtual microphone** ticked, so Discord and games can hear SoundPad. Windows asks for administrator permission for this step only. The option is hidden if VB-CABLE is already installed.
+4. Optionally tick **Create a Desktop shortcut** during setup.
+5. Restart Windows if setup asks for it. Otherwise click **Launch SoundPad**, or find it in the Start Menu.
 
 > **Windows SmartScreen warning** — SoundPad is not yet code-signed. Windows may show  
 > "Windows protected your PC" on first run. See [Windows SmartScreen and Smart App Control](#windows-smartscreen-and-smart-app-control) below.
@@ -127,15 +128,19 @@ On machines with Smart App Control enabled, running a freshly built `dotnet run`
 
 SoundPad can send sounds directly into Discord (or any other voice chat) without a physical cable.
 
-> **Note:** SoundPad does not include its own virtual audio driver yet. You need to install a third-party virtual cable (VB-CABLE or Voicemeeter) for Discord / game microphone routing.
+SoundPad comes with **VB-CABLE by VB-Audio** as its virtual microphone, so there is nothing else to download.
 
-1. Download and install **VB-CABLE Virtual Audio Device** from [vb-audio.com](https://vb-audio.com/Cable/).
-2. Restart your PC after installing VB-CABLE.
-3. In SoundPad → **Settings** tab:
-   - Set **Virtual Output** to `CABLE Input (VB-Audio Virtual Cable)`.
-   - Set **Monitor Output** to your real speakers/headphones.
+1. Keep **Set up the virtual microphone** ticked in the installer, or click **Set Up** in SoundPad → **Settings** → **Discord / Game Routing**. The portable version can do this too.
+2. Restart Windows once.
+3. Open SoundPad. It selects `CABLE Input` as the **Virtual Output** by itself, unless you already chose another one. Check that **Monitor Output** is your real speakers/headphones.
 4. In Discord → **Voice & Video** → **Input Device**: choose `CABLE Output (VB-Audio Virtual Cable)`.
 5. Press a sound hotkey — you will hear it in your headphones (Monitor Output) and Discord will hear it through CABLE.
+
+SoundPad keeps your default Windows speakers and microphone if the new device takes their place. If the virtual microphone stops working, the same section shows a **Repair** button. Updates never touch it, and uninstalling SoundPad asks before removing it.
+
+> **VB-CABLE** is made by VB-Audio Software: [www.vb-cable.com](https://www.vb-cable.com). It is a donationware, all participations are welcome. SoundPad includes the original package unmodified. Companies and organizations may need a [paid license](https://vb-audio.com/Services/licensing.htm).
+
+Voicemeeter and other virtual cables still work: choose them as the **Virtual Output**.
 
 ---
 
@@ -145,7 +150,7 @@ The **Settings** tab includes a Routing Wizard that removes the guesswork from t
 
 - **Live status dots** show Monitor Output, Virtual Output, and Mic Passthrough state at a glance.
 - If no virtual cable is selected, a warning banner appears with a **Use Recommended Setup** button that auto-selects the best detected device (VB-CABLE, Voicemeeter, etc.).
-- **Test Virtual Output** plays a 1.5-second 440 Hz tone directly to the virtual device so you can confirm Discord hears it before playing a real sound.
+- **Test Discord Output** plays a 1.5-second tone to the virtual device, listens at the other end, and tells you whether the virtual microphone works.
 - Warning banners also flag same-device conflicts (Monitor = Virtual) and mic-with-no-device conditions.
 
 ---

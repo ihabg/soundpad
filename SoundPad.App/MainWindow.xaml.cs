@@ -920,6 +920,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
             StartupLogger.Log("RestoreMicPassthroughState begin");
             RestoreMicPassthroughState();
+            RestoreCable();
             StartDeviceWatcher();
             StartupLogger.Log("RestoreSelectedTab begin");
             RestoreSelectedTab();
@@ -4612,16 +4613,17 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         bool sameDevice  = !virtualIsNone && AudioDevice.AreSameOutputDevice(monitorDevice, virtualDevice);
         bool micNoDevice = micEnabled && MicComboBox.SelectedItem is null;
         var  best        = FindBestVirtualCableDevice();
-        bool noCable     = best is null;
+
 
         WizardNoVirtualWarning.Visibility   = virtualIsNone ? Visibility.Visible : Visibility.Collapsed;
         WizardConflictWarning.Visibility    = sameDevice    ? Visibility.Visible : Visibility.Collapsed;
         WizardMicNoDeviceWarning.Visibility = micNoDevice   ? Visibility.Visible : Visibility.Collapsed;
-        WizardNoCableWarning.Visibility     = noCable       ? Visibility.Visible : Visibility.Collapsed;
+
 
         WizardRecommendedPanel.Visibility = best is not null ? Visibility.Visible : Visibility.Collapsed;
         if (best is not null)
             WizardRecommendedDeviceName.Text = $"Will select: {best.Name}";
+        RefreshCableUI();
     }
 
     
@@ -4675,6 +4677,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     
     private void StopVirtualTestTone()
     {
+        StopCableListener();
         if (_virtualTestToneProvider is null) return;
         _virtualEngine?.RemoveMixerInput(_virtualTestToneProvider);
         _virtualTestToneProvider = null;
@@ -4703,6 +4706,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                                   CachedSound.TargetFormat.Channels);
         _virtualTestToneProvider = new OffsetSampleProvider(generator) { TakeSamples = totalSamples };
 
+        ListenToCableTest();
         _virtualEngine.AddMixerInput(_virtualTestToneProvider);
         StatusText.Text = "Test tone playing to Virtual Output...";
     }

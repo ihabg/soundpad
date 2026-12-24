@@ -25,6 +25,13 @@ public partial class App : Application
         }
         catch {  }
 
+        // The installer sets up the virtual microphone this way, without opening the window.
+        if (e.Args.Contains("--setup-cable"))
+        {
+            Shutdown(CableSetupService.RunFromInstaller());
+            return;
+        }
+
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             var ex = args.ExceptionObject as Exception;

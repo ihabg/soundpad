@@ -1,3 +1,13 @@
+# SoundPad v1.19.0 — Release validation
+
+- 150 automated audio and workspace checks, including 36 new checks for play modes, master volumes, device changes, verified updates, backups, and hotkey repeat.
+- Idle CPU, memory, and engine CPU compared with v1.18.4 using the existing library; no meaningful difference measured.
+- Device changes were checked with simulated outputs.
+- Packaging verification covers self-contained Release output, Inno Setup compilation, portable ZIP contents, SHA256 hashes, and public GitHub downloads.
+- Clean-machine installation was not repeated.
+
+---
+
 # SoundPad v1.18.4 — Release validation
 
 - 114 automated audio and workspace checks, including 12 new checks for preview pause/resume, seeking, Back to Start, fades, cut blocks, and rendered effects.

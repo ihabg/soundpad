@@ -9,7 +9,7 @@
 
 #define AppName      "SoundPad"
 #ifndef AppVersion
-#define AppVersion   "1.18.4"
+#define AppVersion   "1.19.0"
 #endif
 #define AppPublisher "Kebab"
 #define AppExeName   "SoundPad.App.exe"

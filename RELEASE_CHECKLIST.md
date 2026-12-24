@@ -1,3 +1,12 @@
+# SoundPad v1.21.0 — Release validation
+
+- 237 automated audio and workspace checks, including 24 new checks for virtual microphone setup, restart, repair, damaged packages, default devices, and automatic selection.
+- Detection and audio checked with a real VB-CABLE installation.
+- Installer checked with isolated test installs: cable already present, setup run, and restart required.
+- Open before release: confirmation from VB-Audio, and first-time installation on a PC without VB-CABLE.
+
+---
+
 # SoundPad v1.20.1 — Release validation
 
 - 213 automated audio and workspace checks, including 11 new checks for releasing the push-to-talk key after silent endings, busy windows, lost key releases, and the Stop All shortcut.

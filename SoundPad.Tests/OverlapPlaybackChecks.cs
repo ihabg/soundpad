@@ -52,7 +52,7 @@ internal static class OverlapPlaybackChecks
         finally { Call("StopAllSounds"); window.Close(); }
     }
 
-    private sealed class SilentOutput : IWavePlayer
+    internal sealed class SilentOutput : IWavePlayer
     {
         private IWaveProvider? _source;
         public PlaybackState PlaybackState { get; private set; }

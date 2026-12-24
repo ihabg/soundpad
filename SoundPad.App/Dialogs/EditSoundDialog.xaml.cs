@@ -111,6 +111,9 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
     private double           _playStartVisualSec; 
     private double           _playheadVisualSec;  
     private int _previewGeneration;
+    private bool _resumeAfterScrub;
+    private CachedSound? _renderedPreview;
+    private string       _renderedPreviewKey = "";
     private double PlaybackSpeed => _duration > 0
         ? _duration / Math.Max(.0001, AudioEffectCatalog.BodyDuration(_duration, EffectsPanel.Values)) : 1;
 
@@ -328,6 +331,9 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
         double h         = WaveformCanvas.ActualHeight;
         double editedDur = ComputeEditedDuration();
 
+        // Take focus away from text fields so Space controls the preview.
+        PreviewButton.Focus();
+
         if (_tool == EditorTool.Cut)
         {
             var (vSec, _) = ResolveSnapCut(x, w, editedDur);
@@ -339,6 +345,7 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
             double phX = VisualToX(Math.Clamp(_playheadVisualSec, 0, editedDur), w, editedDur);
             if (Math.Abs(x - phX) <= 8 && y >= h - 18)
             {
+                _resumeAfterScrub = _previewHandle is not null;
                 StopPreview(); 
                 _drag = DragTarget.Playhead;
                 WaveformCanvas.CaptureMouse();
@@ -365,7 +372,7 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
                     double vSec = XToVisual(x, w, editedDur);
                     int    hit  = FindBlockByVisualTime(blocks, vSec);
 
-                    _playheadVisualSec    = Math.Clamp(vSec, 0, editedDur);
+                    SeekPreview(vSec);
                     _selectedSegmentIndex = hit >= 0
                         ? (hit == _selectedSegmentIndex ? -1 : hit)
                         : -1;
@@ -494,11 +501,15 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
         if (_drag == DragTarget.Block)
             PerformReorder(_reorderDragBlockIdx, _reorderInsertBefore);
 
+        bool resume = _drag == DragTarget.Playhead && _resumeAfterScrub
+            && _playheadVisualSec < ComputeEditedDuration() - PreviewEndTolerance;
+        _resumeAfterScrub = false;
         _drag           = DragTarget.None;
         _pendingReorder = false;
         WaveformCanvas.ReleaseMouseCapture();
         if (WaveformCanvas is not null && _tool != EditorTool.Cut)
             WaveformCanvas.Cursor = Cursors.Arrow;
+        if (resume) StartPreview();
     }
 
     
@@ -1273,126 +1284,141 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
 
     
 
-    private async void Preview_Click(object sender, RoutedEventArgs e)
+    private const double PreviewEndTolerance = 0.03;
+
+    private double PreviewClockSec
+        => _playStartVisualSec + (DateTime.Now - _playStartTime).TotalSeconds;
+
+    private void Preview_Click(object sender, RoutedEventArgs e)
+    {
+        if (_previewHandle is not null) PausePreview();
+        else                            StartPreview();
+    }
+
+    private void RestartButton_Click(object sender, RoutedEventArgs e)
+    {
+        SeekPreview(0);
+        WaveformScrollViewer.ScrollToHorizontalOffset(0);
+    }
+
+    private void PausePreview()
+    {
+        // Use the clock rather than the last timer tick, so resuming does not repeat audio.
+        _playheadVisualSec = Math.Clamp(PreviewClockSec, 0, ComputeEditedDuration());
+        StopPreview();
+        PreviewStatusText.Text = $"Paused at {_playheadVisualSec:F2}s";
+        RedrawCanvas();
+    }
+
+    // Moves the playhead; if the preview is playing, it keeps playing from the new position.
+    private void SeekPreview(double visualSec)
+    {
+        bool wasPlaying = _previewHandle is not null;
+        if (wasPlaying) StopPreview();
+        double editedDur = ComputeEditedDuration();
+        _playheadVisualSec = Math.Clamp(visualSec, 0, editedDur);
+        if (wasPlaying && _playheadVisualSec < editedDur - PreviewEndTolerance)
+            StartPreview();
+        else if (PreviewButton.IsEnabled)
+            PreviewStatusText.Text = "";
+        RedrawCanvas();
+    }
+
+    private async void StartPreview()
     {
         if (_previewEngine is null) return;
-
-        if (_previewHandle is not null && !_previewHandle.IsFinished)
-        {
-            StopPreview();
-            return;
-        }
-
         StopPreview();
 
-        _playheadVisualSec = 0;
-        WaveformScrollViewer.ScrollToHorizontalOffset(0);
-        RedrawCanvas();
-
-        bool dialogEffects = AudioEffectCatalog.HasEffects(EffectsPanel.Values);
-
-        if (dialogEffects)
-        {
-            await PreviewWithEffectsAsync();
-            return;
-        }
-
-        const double startVisualSec = 0;
-
-        float uiVol  = (float)(VolumeSlider.Value / 100.0);
-        float gain   = uiVol * uiVol;
-        int   sr     = _sound.SampleRate * _sound.Channels;
-        int   fadeInS  = (_vFadeIn  > 0 && startVisualSec <= 0) ? (int)(_vFadeIn  * sr) : 0;
-        int   fadeOutS = _vFadeOut  > 0                         ? (int)(_vFadeOut  * sr) : 0;
-
-        var  segments  = ComputeEditorSegments(startVisualSec);
+        var effects  = EffectsPanel.Values;
+        var segments = ComputeEditorSegments(0);
         if (segments.Count == 0) return;
 
-        bool useSimple = segments.Count == 1 && fadeInS == 0 && fadeOutS == 0
-            && segments[0].S == 0 && segments[0].E == _sound.TotalSamples;
+        var source = _sound;
+        if (AudioEffectCatalog.HasEffects(effects))
+        {
+            var rendered = await GetRenderedPreviewAsync(segments, effects);
+            if (rendered is null) return;
+            source   = rendered;
+            segments = new List<(int S, int E)> { (0, rendered.TotalSamples) };
+        }
 
-        _previewHandle = useSimple
-            ? _previewEngine.Play(_sound, gain)
-            : _previewEngine.Play(_sound, gain, segments, fadeInS, fadeOutS);
+        // Continue from the playhead; only start over once the end has been reached.
+        double startSec = _playheadVisualSec;
+        if (startSec >= ComputeEditedDuration() - PreviewEndTolerance) startSec = 0;
 
-        _playStartVisualSec = startVisualSec;
+        float uiVol    = (float)(VolumeSlider.Value / 100.0);
+        float gain     = uiVol * uiVol;
+        int   sr       = source.SampleRate * source.Channels;
+        int   fadeInS  = _vFadeIn  > 0 ? (int)(_vFadeIn  * sr) : 0;
+        int   fadeOutS = _vFadeOut > 0 ? (int)(_vFadeOut * sr) : 0;
+        int   skip     = (int)(startSec * source.SampleRate) * source.Channels;
+
+        _previewHandle = _previewEngine.Play(source, gain, segments, fadeInS, fadeOutS, skip);
+
+        _playStartVisualSec = startSec;
         _playStartTime      = DateTime.Now;
-        _playheadVisualSec  = startVisualSec;
+        _playheadVisualSec  = startSec;
+        RedrawCanvas();
+        if (_zoomFactor > 1) ScrollToShowPlayhead();
 
         _playTimer       = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
         _playTimer.Tick += (_, _) => TickPlayhead();
         _playTimer.Start();
 
-        PreviewButton.Content  = "Stop Preview";
+        PreviewButton.Content  = "Pause Preview";
+        PreviewButton.Icon     = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Pause20 };
         PreviewStatusText.Text = "Playing…";
     }
 
-    private async Task PreviewWithEffectsAsync()
+    // Keeps the last render so that pausing, resuming and seeking do not render again.
+    private async Task<CachedSound?> GetRenderedPreviewAsync(
+        List<(int S, int E)> segments, Dictionary<string, double> effects)
     {
-        if (_previewEngine is null) return;
+        string key = string.Join(";", segments.Select(s => $"{s.S}-{s.E}")) + "|"
+            + string.Join(";", effects.OrderBy(p => p.Key, StringComparer.Ordinal)
+                .Select(p => p.Key + "=" + p.Value.ToString("R", CultureInfo.InvariantCulture)));
+        if (_renderedPreview is not null && _renderedPreviewKey == key) return _renderedPreview;
 
         int generation = _previewGeneration;
-        const double startVisualSec = 0;
         PreviewButton.IsEnabled = false;
         PreviewStatusText.Text  = "Rendering effects…";
 
-        var effects = EffectsPanel.Values;
-        var    segs  = ComputeEditorSegments(0);
-
-        float[] rendered;
+        string failure;
         try
         {
-            rendered = await Task.Run(() =>
-                EffectProcessor.Render(_sound, segs, effects));
-            if (generation != _previewGeneration) return;
+            var samples = await Task.Run(() => EffectProcessor.Render(_sound, segments, effects));
+            if (generation != _previewGeneration) return null;
+            PreviewButton.IsEnabled = true;
+            if (samples.Length > 0)
+            {
+                _renderedPreview    = new CachedSound(samples);
+                _renderedPreviewKey = key;
+                return _renderedPreview;
+            }
+            failure = "Nothing to preview.";
         }
         catch
         {
-            if (generation != _previewGeneration) return;
-            PreviewStatusText.Text  = "Effect render failed.";
-            PreviewButton.IsEnabled = true;
-            return;
+            if (generation != _previewGeneration) return null;
+            failure = "Effect render failed.";
         }
 
-        if (rendered.Length == 0)
-        {
-            PreviewStatusText.Text  = "Nothing to preview.";
-            PreviewButton.IsEnabled = true;
-            return;
-        }
-
-        var previewSound = new CachedSound(rendered);
-        float uiVol  = (float)(VolumeSlider.Value / 100.0);
-        float gain   = uiVol * uiVol;
-        int   sr     = previewSound.SampleRate * previewSound.Channels;
-        int   fadeInS  = _vFadeIn  > 0 && startVisualSec <= 0 ? (int)(_vFadeIn  * sr) : 0;
-        int   fadeOutS = _vFadeOut > 0 ? (int)(_vFadeOut * sr) : 0;
-        int startSample = Math.Clamp((int)(startVisualSec * previewSound.SampleRate) * previewSound.Channels, 0, previewSound.TotalSamples);
-        var   fullSegs = new List<(int S, int E)> { (startSample, previewSound.TotalSamples) };
-
-        _previewHandle      = _previewEngine.Play(previewSound, gain, fullSegs, fadeInS, fadeOutS);
-        _playStartVisualSec = startVisualSec;
-        _playStartTime      = DateTime.Now;
-        _playheadVisualSec  = startVisualSec;
-
-        _playTimer       = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
-        _playTimer.Tick += (_, _) => TickPlayhead();
-        _playTimer.Start();
-
+        PreviewStatusText.Text  = failure;
         PreviewButton.IsEnabled = true;
-        PreviewButton.Content   = "Stop Preview";
-        PreviewStatusText.Text  = "Playing…";
+        return null;
     }
 
     private void TickPlayhead()
     {
-        if (_previewHandle is null || _previewHandle.IsFinished)
+        if (_previewHandle is null)
         {
             StopPreview();
             return;
         }
 
-        _playheadVisualSec = _playStartVisualSec + (DateTime.Now - _playStartTime).TotalSeconds;
+        // The output device reads ahead, so the source finishes before the last audio is
+        // heard. The clock, not the source, decides when the preview has ended.
+        _playheadVisualSec = PreviewClockSec;
         double editedDur   = ComputeEditedDuration();
 
         if (_playheadVisualSec >= editedDur)
@@ -1425,6 +1451,7 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
         if (PreviewButton is not null)
         {
             PreviewButton.Content = "Play Preview";
+            PreviewButton.Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Play20 };
             PreviewButton.IsEnabled = _previewEngine is not null;
         }
         if (PreviewStatusText is not null) PreviewStatusText.Text = "";

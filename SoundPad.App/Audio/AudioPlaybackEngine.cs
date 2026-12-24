@@ -109,9 +109,10 @@ public class AudioPlaybackEngine : IDisposable
     
     
     public PlaybackHandle Play(CachedSound sound, float volume,
-        IReadOnlyList<(int S, int E)> segments, int fadeInSamples, int fadeOutSamples)
+        IReadOnlyList<(int S, int E)> segments, int fadeInSamples, int fadeOutSamples, int skipSamples = 0)
     {
         var source = new CachedSoundSampleProvider(sound, segments, fadeInSamples, fadeOutSamples);
+        source.SkipSegmentSamples(skipSamples);
         ISampleProvider top = source;
         if (volume < 0.999f)
             top = new VolumeSampleProvider(source) { Volume = Math.Clamp(volume, 0f, 1f) };

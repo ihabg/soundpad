@@ -517,8 +517,8 @@ In **Select** mode, hover near the left or right edge of any block. The cursor c
 
 The white dashed vertical line marks the current preview start position.
 
-- **Click the timeline** to jump the playhead to that position.
-- **Drag the white triangle handle** at the bottom of the canvas for precise positioning. Dragging stops any running preview.
+- **Click the timeline** to jump the playhead to that position. A running preview continues from there.
+- **Drag the white triangle handle** at the bottom of the canvas for precise positioning. A running preview pauses while dragging and continues on release.
 
 ### Snap cut to playhead
 
@@ -567,7 +567,7 @@ Fade In and Fade Out are applied to the full joined output:
 
 ### Preview
 
-Click **Play Preview** (or press **Spacebar**) to hear all kept blocks joined together, with fades applied, starting from the playhead position. Press **Spacebar** again (or click **Stop Preview**) to pause. Plays through the Monitor Output device.
+Click **Play Preview** (or press **Spacebar**) to hear all kept blocks joined together, with fades applied, starting from the playhead position. Press **Spacebar** again (or click **Pause Preview**) to pause; playing again continues from the same position. **Back to Start** returns the playhead to the beginning, and a preview that has reached the end starts over. Plays through the Monitor Output device.
 
 ### Backward compatibility
 

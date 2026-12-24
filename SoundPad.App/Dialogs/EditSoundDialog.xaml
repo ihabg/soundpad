@@ -206,9 +206,14 @@
                     <StackPanel>
                         <TextBlock Text="PREVIEW" FontFamily="Impact" FontSize="21" FontWeight="SemiBold" Foreground="{StaticResource ComicCyanBrush}" Margin="0,0,0,10" />
                         <DockPanel LastChildFill="False">
-                            <ui:Button x:Name="PreviewButton" DockPanel.Dock="Left" Appearance="Secondary" Content="Play Preview" Click="Preview_Click">
+                            <ui:Button x:Name="PreviewButton" DockPanel.Dock="Left" Appearance="Secondary" Content="Play Preview" ToolTip="Play or pause from the playhead (Space)" Click="Preview_Click">
                                 <ui:Button.Icon>
                                     <ui:SymbolIcon Symbol="Play20" />
+                                </ui:Button.Icon>
+                            </ui:Button>
+                            <ui:Button x:Name="RestartButton" DockPanel.Dock="Left" Appearance="Secondary" Content="Back to Start" ToolTip="Move the playhead to the beginning" Margin="8,0,0,0" Click="RestartButton_Click">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="Previous20" />
                                 </ui:Button.Icon>
                             </ui:Button>
                             <TextBlock x:Name="PreviewStatusText" DockPanel.Dock="Left" Text="" FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />

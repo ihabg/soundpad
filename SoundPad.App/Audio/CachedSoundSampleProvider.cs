@@ -92,6 +92,20 @@ public class CachedSoundSampleProvider : ISampleProvider
 
     
     
+    internal void SkipSegmentSamples(int samples)
+    {
+        if (_segments is null) return;
+        while (samples > 0 && _segIdx < _segments.Count)
+        {
+            int step = Math.Min(samples, _segments[_segIdx].E - _segPos);
+            _segPos      += step;
+            _totalPlayed += step;
+            samples      -= step;
+            if (_segPos >= _segments[_segIdx].E && ++_segIdx < _segments.Count)
+                _segPos = _segments[_segIdx].S;
+        }
+    }
+
     public int Read(float[] buffer, int offset, int count)
     {
         return _segments is not null

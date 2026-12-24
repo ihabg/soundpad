@@ -1,3 +1,13 @@
+# SoundPad v1.20.1 — Release validation
+
+- 213 automated audio and workspace checks, including 11 new checks for releasing the push-to-talk key after silent endings, busy windows, lost key releases, and the Stop All shortcut.
+- Talk key press and release checked with real Windows input, an unused key, and a held global shortcut.
+- The Steam overlay and individual games were not tested.
+- Packaging verification covers self-contained Release output, Inno Setup compilation, portable ZIP contents, SHA256 hashes, and public GitHub downloads.
+- Clean-machine installation was not repeated.
+
+---
+
 # SoundPad v1.20.0 — Release validation
 
 - 202 automated audio and workspace checks, including 52 new checks for now playing, timeline seeking, random sound, push-to-talk, voice ducking, even loudness, MIDI, and M4A.

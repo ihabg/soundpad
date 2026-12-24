@@ -58,7 +58,11 @@ public partial class MainWindow
     private void MasterVolumeChanged()
     {
         ApplyMasterVolumes();
-        if (!IsLoaded) return;
+        if (IsLoaded) SaveSettingsSoon();
+    }
+
+    private void SaveSettingsSoon()
+    {
         // Dragging a slider reports many values; save once it settles.
         if (_volumeSaveTimer is null)
         {
@@ -237,5 +241,6 @@ public partial class MainWindow
     {
         foreach (var playback in _activePlaybacks.Values.SelectMany(p => p))
             playback.VirtualHandle = null;
+        UpdatePushToTalk();
     }
 }

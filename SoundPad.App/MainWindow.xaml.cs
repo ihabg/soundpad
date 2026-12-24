@@ -81,6 +81,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private sealed class ActivePlayback
     {
         public Guid            SoundId       { get; init; }
+        public string          Name          { get; init; } = "";
         public PlaybackHandle? MonitorHandle { get; init; }
         public PlaybackHandle? VirtualHandle { get; set; }
 
@@ -317,6 +318,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Show();
         WindowState = WindowState.Normal;
         Activate();
+        RefreshNowPlaying();
     }
 
     
@@ -329,6 +331,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void Window_StateChanged(object sender, EventArgs e)
     {
+        RefreshNowPlaying();
         if (WindowState == WindowState.Minimized && _settings.MinimizeToTray)
             Hide();
     }
@@ -863,6 +866,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _hotkeyService.InstantReplayClipTriggered  += SaveInstantReplayClip;
             _hotkeyService.InstantReplayToggleTriggered += ToggleInstantReplay;
             _hotkeyService.SoundboardLockTriggered += ToggleSoundboardLock;
+            _hotkeyService.RandomSoundTriggered += PlayRandomSound;
             StartupLogger.Log("HotkeyService ready");
         }
         catch (Exception ex)
@@ -878,6 +882,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private void OnSoundHotkeyTriggered(Guid soundId)
     {
         var item = _library.FirstOrDefault(x => x.Id == soundId);
+        // The talk key pressed by SoundPad can complete a shortcut whose Ctrl or Alt is still held.
+        if (item?.Hotkey is { } hotkey && _pushToTalk?.JustPressed(hotkey.Key) == true) return;
         if (item is not null)
             TriggerSound(item, (int)(item.Hotkey?.Key ?? 0));
     }
@@ -915,6 +921,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             StartupLogger.Log("RestoreBehaviorSettings begin");
             RestoreBehaviorSettings();
             RestoreAudioPerformancePreset();
+            RestoreVoiceSettings();
+            RefreshRandomHotkeyDisplay();
+            RestoreMidi();
             StartupLogger.Log("SyncStartupRegistryPath begin");
             SyncStartupRegistryPath();
             StartupLogger.Log("InitializeTrayIcon begin");
@@ -1087,17 +1096,20 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _settings.InstantReplayClipHotkey,
             _settings.InstantReplayToggleHotkey,
             _settings.SoundboardLockHotkey,
-            _settings.SoundboardLocked);
+            _settings.SoundboardLocked,
+            _settings.RandomSoundHotkey);
 
         int total = (_settings.SoundboardLockHotkey is not null ? 1 : 0)
             + (_settings.SoundboardLocked ? 0 : soundCount
                 + (_settings.StopAllHotkey is not null ? 1 : 0)
                 + (_settings.InstantReplayClipHotkey is not null ? 1 : 0)
+                + (_settings.RandomSoundHotkey is not null ? 1 : 0)
                 + (_settings.InstantReplayToggleHotkey is not null ? 1 : 0));
         int failed = result.FailedSoundIds.Count
             + (result.StopAllFailed ? 1 : 0)
             + (result.InstantReplayClipFailed ? 1 : 0)
             + (result.InstantReplayToggleFailed ? 1 : 0)
+            + (result.RandomSoundFailed ? 1 : 0)
             + (result.SoundboardLockFailed ? 1 : 0);
         Debug.WriteLine($"[Hotkeys:{context}] Registered {total - failed}/{total}, {failed} failed.");
 
@@ -1117,6 +1129,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             var problems = new List<string>();
             if (result.SoundboardLockFailed) problems.Add("Soundboard lock shortcut");
+            if (result.RandomSoundFailed) problems.Add("Random sound shortcut");
             if (result.FailedSoundIds.Count > 0)
                 problems.Add($"{result.FailedSoundIds.Count} sound hotkey(s)");
             if (result.StopAllFailed)
@@ -1332,6 +1345,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 FadeOutSeconds    = s.FadeOutSeconds,
                 PadColor          = s.PadColor,
                 PlayMode          = s.PlayMode,
+                MidiNote          = s.MidiNote,
                 Tags              = s.Tags?.ToList(),
                 Segments          = s.Segments?.ToList(),
                 ReverseAudio      = s.ReverseAudio,
@@ -1440,7 +1454,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             };
         }
 
-        foreach (var item in filtered)
+        _visibleSounds = filtered.ToList();
+        QueueLoudnessScan();
+        foreach (var item in _visibleSounds)
         {
             if (isGrid)
                 GridPanel.Children.Add(BuildPadCard(item));
@@ -2876,6 +2892,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         ctx.Items.Add(favMenuItem);
         ctx.Items.Add(dupMenuItem);
         ctx.Items.Add(BuildPlayModeMenu(item));
+        ctx.Items.Add(BuildMidiMenu(item));
         ctx.Items.Add(mixMenuItem);
         var colorMenuItem = new MenuItem { Header = "Color…" };
         colorMenuItem.Click += (_, _) => OpenColorPicker(item);
@@ -3033,7 +3050,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var dialog = new OpenFileDialog
         {
             Title  = "Select an audio file",
-            Filter = "Audio Files|*.mp3;*.wav;*.ogg;*.flac;*.aac|All Files|*.*"
+            Filter = "Audio Files|*.mp3;*.wav;*.ogg;*.flac;*.aac;*.m4a|All Files|*.*"
         };
 
         if (dialog.ShowDialog() != true)
@@ -3087,6 +3104,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         if (_settings.SoundboardLockHotkey is { } lockBinding)
             takenHotkeys.Add((lockBinding.Modifiers, lockBinding.Key));
+        if (_settings.RandomSoundHotkey is { } randomBinding)
+            takenHotkeys.Add((randomBinding.Modifiers, randomBinding.Key));
 
         var dlg = new EditSoundDialog(this, item, sound, categories, takenHotkeys, _monitorEngine);
         if (dlg.ShowDialog() != true) return;
@@ -3105,6 +3124,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         item.PlaybackSpeed    = dlg.ResultPlaybackSpeed;
         item.Effects = dlg.ResultEffects;
         _processedSounds.Remove(item.Id);
+        ForgetLoudness(item);
         if (item.PlayMode != dlg.ResultPlayMode)
         {
             StopSoundById(item.Id);
@@ -3312,6 +3332,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (_settings.SoundboardLockHotkey is { } lockBinding && lockBinding.Key == binding.Key
             && (lockBinding.Modifiers & 0xF) == (binding.Modifiers & 0xF))
             return "Soundboard lock";
+        if (SameHotkey(binding, _settings.RandomSoundHotkey))
+            return "Random sound";
 
         var sound = _library.FirstOrDefault(x => (excludeSoundId is null || x.Id != excludeSoundId)
                         && x.Hotkey is not null
@@ -3344,6 +3366,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (_settings.SoundboardLockHotkey is { } lockBinding && lockBinding.Key == binding.Key
             && (lockBinding.Modifiers & 0xF) == (binding.Modifiers & 0xF))
             return "Soundboard lock";
+        if (SameHotkey(binding, _settings.RandomSoundHotkey))
+            return "Random sound";
 
         var sound = _library.FirstOrDefault(x => x.Hotkey is not null
                         && x.Hotkey.Modifiers == binding.Modifiers && x.Hotkey.Key == binding.Key);
@@ -3578,7 +3602,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             UpdateRowState(id, active: false);
         }
 
-        if (_activePlaybacks.Count == 0)
+        if (_nowPlaying is { IsFinished: true } || finished.Count > 0) OnPlaybackChanged();
+        else
+        {
+            UpdatePushToTalk();
+            TickNowPlaying();
+        }
+
+        if (_activePlaybacks.Count == 0 || AllPlaybacksPaused())
         {
             _playbackMonitor?.Stop();
             _playbackMonitor = null;
@@ -3610,6 +3641,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         _activePlaybacks.Remove(soundId);
         UpdateRowState(soundId, active: false);
+        OnPlaybackChanged();
 
         if (_activePlaybacks.Count == 0)
         {
@@ -3630,6 +3662,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _activePlaybacks.Clear();
         foreach (var id in ids)
             UpdateRowState(id, active: false);
+        OnPlaybackChanged();
 
         _playbackMonitor?.Stop();
         _playbackMonitor = null;
@@ -3688,6 +3721,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 }
                 processed = new CachedSound(rendered);
                 _processedSounds[item.Id] = processed;
+                QueueLoudnessScan();
                 if (cancelled) return;
             }
             catch (Exception ex)
@@ -3726,7 +3760,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         try
         {
-            float volume = ConvertUiVolumeToGain(item.Volume);
+            float volume = ConvertUiVolumeToGain(item.Volume) * LoudnessGain(item);
             var (_, _, fadeInS, fadeOutS) = GetTrimFadeParams(sound, item);
 
             CachedSound           soundToPlay;
@@ -3768,14 +3802,16 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             {
                 if (!_activePlaybacks.TryGetValue(soundId, out var playbacks))
                     _activePlaybacks[soundId] = playbacks = [];
-                playbacks.Add(new ActivePlayback
+                playbacks.Add(_nowPlaying = new ActivePlayback
                 {
                     SoundId       = soundId,
+                    Name          = item.DisplayName,
                     MonitorHandle = monitorHandle,
                     VirtualHandle = virtualHandle,
                 });
                 UpdateRowState(soundId, active: true);
                 EnsurePlaybackMonitor();
+                OnPlaybackChanged();
             }
 
             StatusText.Text = sameDevice
@@ -4227,6 +4263,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _micPassthrough.SetVolume((float)(MicVolumeSlider.Value / 100.0));
             _micPassthrough.Start(mic.Number);
             _activeMicName  = mic.Name;
+            ApplyVoiceDucking();
             StatusText.Text = $"Mic active: {mic.Name} → Virtual Output";
             return true;
         }
@@ -4241,8 +4278,10 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void StopMicPassthrough()
     {
-        _micPassthrough?.Stop();
+        if (_micPassthrough is null) return;
+        _micPassthrough.Stop();
         _micPassthrough = null;
+        ApplyVoiceDucking();
     }
 
     private void RestartMicPassthrough()
@@ -4350,7 +4389,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private static readonly HashSet<string> _audioExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".mp3", ".wav", ".ogg", ".flac", ".aac"
+        ".mp3", ".wav", ".ogg", ".flac", ".aac", ".m4a"
     };
 
     private static bool HasAudioFiles(IDataObject data)
@@ -4727,6 +4766,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _volumeSaveTimer?.Stop();
         StopDeviceWatcher();
         CancelAllPendingPlays();
+        StopMidi();
+        _pushToTalk?.Dispose();
 
         _downloadCts?.Cancel();
         _downloadCts?.Dispose();

@@ -45,6 +45,9 @@ public class MicPassthrough : IDisposable
     // True when the microphone stopped by itself, for example after being unplugged.
     public bool HasFailed { get; private set; }
 
+    // Receives each block of 16-bit microphone audio on the capture thread.
+    internal Action<byte[], int>? AudioCaptured { get; set; }
+
     public MicPassthrough(AudioPlaybackEngine engine)
     {
         _engine = engine;
@@ -86,7 +89,11 @@ public class MicPassthrough : IDisposable
         {
             if (e.Exception is not null && ReferenceEquals(input, _waveIn)) HasFailed = true;
         };
-        _waveIn.DataAvailable += (_, e) => buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
+        _waveIn.DataAvailable += (_, e) =>
+        {
+            buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
+            AudioCaptured?.Invoke(e.Buffer, e.BytesRecorded);
+        };
 
         
         

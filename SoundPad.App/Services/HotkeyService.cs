@@ -11,6 +11,7 @@ public class HotkeyRegistrationResult
     public bool           InstantReplayClipFailed   { get; set; }
     public bool           InstantReplayToggleFailed { get; set; }
     public bool           SoundboardLockFailed      { get; set; }
+    public bool           RandomSoundFailed         { get; set; }
 }
 
 
@@ -18,6 +19,7 @@ public class HotkeyRegistrationResult
 
 public class HotkeyService
 {
+    private const int RandomSoundId = 9095;
     private const int SoundboardLockId = 9096;
     private const int InstantReplayClipId   = 9097; 
     private const int InstantReplayToggleId = 9098; 
@@ -40,6 +42,7 @@ public class HotkeyService
     
     public event Action? InstantReplayToggleTriggered;
     public event Action? SoundboardLockTriggered;
+    public event Action? RandomSoundTriggered;
 
     public HotkeyService(IHotkeyManager manager)
     {
@@ -52,6 +55,7 @@ public class HotkeyService
         if (id == SoundboardLockId) { SoundboardLockTriggered?.Invoke(); return; }
         // Ignore already-queued hotkey messages after registrations are released.
         if (_locked) return;
+        if (id == RandomSoundId)         { RandomSoundTriggered?.Invoke();           return; }
         if (id == StopAllId)             { StopAllHotkeyTriggered?.Invoke();         return; }
         if (id == InstantReplayClipId)   { InstantReplayClipTriggered?.Invoke();     return; }
         if (id == InstantReplayToggleId) { InstantReplayToggleTriggered?.Invoke();   return; }
@@ -70,7 +74,8 @@ public class HotkeyService
         HotkeyBinding?         instantReplayClipHotkey   = null,
         HotkeyBinding?         instantReplayToggleHotkey = null,
         HotkeyBinding?         soundboardLockHotkey = null,
-        bool                   locked = false)
+        bool                   locked = false,
+        HotkeyBinding?         randomSoundHotkey = null)
     {
         _locked = locked;
         UnregisterAll();
@@ -92,6 +97,9 @@ public class HotkeyService
             bool ok = _manager.Register(StopAllId, stopAllHotkey.Modifiers, stopAllHotkey.Key);
             if (!ok) result.StopAllFailed = true;
         }
+
+        if (randomSoundHotkey is not null)
+            result.RandomSoundFailed = !_manager.Register(RandomSoundId, randomSoundHotkey.Modifiers | 0x4000, randomSoundHotkey.Key);
 
         if (instantReplayClipHotkey is not null)
         {

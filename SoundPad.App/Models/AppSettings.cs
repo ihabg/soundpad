@@ -8,6 +8,21 @@ public class AppSettings
 {
     public HotkeyBinding? StopAllHotkey { get; set; }
     public HotkeyBinding? SoundboardLockHotkey { get; set; }
+    public HotkeyBinding? RandomSoundHotkey { get; set; }
+
+    // Virtual key held while sounds play to others; 0 until the user chooses one.
+    public bool   PushToTalkEnabled { get; set; }
+    public int    PushToTalkKey     { get; set; }
+    public string PushToTalkKeyName { get; set; } = "";
+
+    public bool VoiceDuckingEnabled     { get; set; }
+    public int  VoiceDuckingAmount      { get; set; } = 60;
+    public int  VoiceDuckingSensitivity { get; set; } = 50;
+
+    public bool EvenLoudness { get; set; }
+
+    public bool    MidiEnabled    { get; set; }
+    public string? MidiDeviceName { get; set; }
     public bool SoundboardLocked { get; set; }
 
     public string? MonitorDeviceName   { get; set; }

@@ -26,7 +26,7 @@ public partial class MainWindow
     private readonly Dictionary<Guid, object> _pendingPlays = new();
 
     // Single entry point for hotkeys, rows, pads and Mini Mode. heldKey is the hotkey's
-    // virtual key, or 0 when the sound was pressed with the mouse.
+    // virtual key or MidiKeyBase plus a MIDI note, or 0 when the sound was pressed with the mouse.
     internal void TriggerSound(SoundItem item, int heldKey = 0)
     {
         bool active = _activePlaybacks.ContainsKey(item.Id) || _pendingPlays.ContainsKey(item.Id);
@@ -72,7 +72,7 @@ public partial class MainWindow
     private void HoldTimer_Tick(object? sender, EventArgs e)
     {
         foreach (var (id, key) in _heldSounds.ToList())
-            if (!_isKeyDown(key)) StopSoundById(id);
+            if (!(key >= MidiKeyBase ? _midiDown.Contains(key - MidiKeyBase) : _isKeyDown(key))) StopSoundById(id);
         if (_heldSounds.Count == 0) _holdTimer?.Stop();
     }
 

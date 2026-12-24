@@ -237,7 +237,13 @@
                                     <ColumnDefinition x:Name="TagFilterColumn" Width="0"/>
                                     <ColumnDefinition x:Name="TagFilterSpacerColumn" Width="0"/>
                                     <ColumnDefinition Width="140"/>
+                                    <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
+
+                                <ui:Button Grid.Column="5" Content="Random" Margin="8,0,0,0" VerticalAlignment="Stretch"
+                                           ToolTip="Play a random sound from the ones shown" Click="RandomSound_Click">
+                                    <ui:Button.Icon><ui:SymbolIcon Symbol="ArrowShuffle20"/></ui:Button.Icon>
+                                </ui:Button>
 
                                 <ComboBox x:Name="CategoryFilter"
                                           Grid.Column="0"
@@ -645,6 +651,57 @@
                             </ui:Card>
                         </Grid>
 
+                        <!-- ── Voice ───────────────────────────────────────────────────────── -->
+                        <ui:Card Padding="20" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="VOICE"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                           Margin="0,0,0,16"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <ui:ToggleSwitch x:Name="PushToTalkSwitch" Content="Auto push-to-talk"
+                                                         Checked="PushToTalkSwitch_Changed" Unchecked="PushToTalkSwitch_Changed"/>
+                                        <TextBlock x:Name="PushToTalkKeyText" FontSize="12" Margin="0,8,0,0" Foreground="{StaticResource ComicCyanBrush}"/>
+                                    </StackPanel>
+                                    <ui:Button Grid.Column="1" Content="Set talk key" Width="120" VerticalAlignment="Center" Click="SetTalkKey_Click"/>
+                                </Grid>
+                                <TextBlock Text="Holds your Discord or game talk key while a sound plays to others. This simulates a key press, which some games' anti-cheat may not allow, so check your game's rules first."
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0"/>
+                                <Border BorderBrush="{StaticResource ComicInkBrush}" BorderThickness="0,2,0,0" Margin="0,16,0,14"/>
+                                <ui:ToggleSwitch x:Name="DuckingSwitch" Content="Lower sounds while I talk"
+                                                 Checked="DuckingSwitch_Changed" Unchecked="DuckingSwitch_Changed"/>
+                                <StackPanel x:Name="DuckingOptions" Width="440" HorizontalAlignment="Left">
+                                    <DockPanel Margin="0,10,0,0">
+                                        <TextBlock DockPanel.Dock="Left" Text="How much quieter" FontSize="12" Width="150" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                        <TextBlock x:Name="DuckingAmountLabel" DockPanel.Dock="Right" FontSize="12" Width="38" TextAlignment="Right" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                                        <Slider x:Name="DuckingAmountSlider" Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                                AutomationProperties.Name="How much quieter" ValueChanged="DuckingSlider_ValueChanged"/>
+                                    </DockPanel>
+                                    <DockPanel Margin="0,10,0,0">
+                                        <TextBlock DockPanel.Dock="Left" Text="Voice sensitivity" FontSize="12" Width="150" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                        <TextBlock x:Name="DuckingSensitivityLabel" DockPanel.Dock="Right" FontSize="12" Width="38" TextAlignment="Right" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                                        <Slider x:Name="DuckingSensitivitySlider" Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                                AutomationProperties.Name="Voice sensitivity" ValueChanged="DuckingSlider_ValueChanged"/>
+                                    </DockPanel>
+                                </StackPanel>
+                                <TextBlock Text="Works while microphone passthrough is on. Raise the sensitivity if quiet speech is missed, or lower it if background noise triggers it."
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </ui:Card>
+
                         <!-- ── Audio Performance Presets ──────────────────────────────────── -->
                         <ui:Card Padding="20" Margin="0,0,0,14">
                             <StackPanel>
@@ -945,6 +1002,16 @@
                                                Click="ClearStopAllHotkey_Click"/>
                                 </Grid>
                                 <Border BorderBrush="{StaticResource ComicInkBrush}" BorderThickness="0,2,0,0" Margin="0,16,0,14"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Random sound" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                        <TextBlock x:Name="RandomHotkeyText" Text="No hotkey" FontSize="11" Margin="0,3,0,0" Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                                    </StackPanel>
+                                    <ui:Button Grid.Column="1" Content="Set Hotkey" Width="120" Margin="0,0,8,0" Click="SetRandomHotkey_Click"/>
+                                    <ui:Button x:Name="ClearRandomHotkeyButton" Grid.Column="2" Content="Clear" Width="90" IsEnabled="False" Click="ClearRandomHotkey_Click"/>
+                                </Grid>
+                                <Border BorderBrush="{StaticResource ComicInkBrush}" BorderThickness="0,2,0,0" Margin="0,16,0,14"/>
                                 <TextBlock Text="Soundboard lock" FontSize="13" FontWeight="Bold"/>
                                 <TextBlock Text="Release SoundPad shortcuts to your game. Only the lock shortcut stays active. Mouse playback still works."
                                            FontSize="12" TextWrapping="Wrap" Margin="0,6,0,12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
@@ -971,6 +1038,33 @@
                                                  Unchecked="InterruptSoundsSwitch_Unchecked"/>
 
                                 <TextBlock Text="On: new sounds stop previous sounds. Off: sounds overlap, including repeated presses. Mic passthrough is unaffected."
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0"/>
+
+                                <ui:ToggleSwitch x:Name="EvenLoudnessSwitch" Content="Even loudness" Margin="0,16,0,0"
+                                                 Checked="EvenLoudnessSwitch_Changed" Unchecked="EvenLoudnessSwitch_Changed"/>
+                                <TextBlock Text="Makes loud and quiet sounds feel equally loud. Each sound is measured once in the background. Your files and volume settings are not changed."
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </ui:Card>
+
+                        <ui:Card Padding="20" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="MIDI CONTROLLER"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                           Margin="0,0,0,16"/>
+                                <ui:ToggleSwitch x:Name="MidiSwitch" Content="Play sounds from a MIDI controller"
+                                                 Checked="MidiSwitch_Changed" Unchecked="MidiSwitch_Changed"/>
+                                <ComboBox x:Name="MidiDeviceBox" Margin="0,12,0,0" AutomationProperties.Name="MIDI controller"
+                                          DropDownOpened="MidiDeviceBox_DropDownOpened" SelectionChanged="MidiDeviceBox_SelectionChanged"/>
+                                <TextBlock x:Name="MidiStatusText" Text=""
                                            FontSize="11"
                                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                            TextWrapping="Wrap"
@@ -1251,8 +1345,45 @@
                 BorderBrush="{DynamicResource CardBorderBrush}"
                 BorderThickness="0,3,0,0"
                 Padding="24,10">
-            <DockPanel>
-                <ui:Button DockPanel.Dock="Right"
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Now playing: fixed size, so the library never moves when a sound starts. -->
+                <Grid x:Name="NowPlayingPanel" Grid.Column="1" Width="400" Margin="0,0,16,0" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <ui:Button x:Name="NowPlayingPauseButton" Width="36" Height="36" Padding="0" ToolTip="Pause"
+                               AutomationProperties.Name="Pause or resume" Click="NowPlayingPause_Click">
+                        <ui:SymbolIcon x:Name="NowPlayingPauseIcon" Symbol="Pause20"/>
+                    </ui:Button>
+                    <StackPanel Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
+                        <DockPanel>
+                            <TextBlock x:Name="NowPlayingTime" DockPanel.Dock="Right" FontSize="11" Margin="8,0,0,0"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                            <TextBlock x:Name="NowPlayingName" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                        <Slider x:Name="NowPlayingSlider" Focusable="False"
+                                AutomationProperties.Name="Position"
+                                ValueChanged="NowPlayingSlider_ValueChanged"
+                                PreviewMouseMove="NowPlayingSlider_MouseMove"
+                                PreviewMouseLeftButtonDown="NowPlayingSlider_MouseDown"
+                                PreviewMouseLeftButtonUp="NowPlayingSlider_MouseUp"
+                                LostMouseCapture="NowPlayingSlider_LostMouseCapture"/>
+                    </StackPanel>
+                    <ui:Button Grid.Column="2" Width="36" Height="36" Padding="0" ToolTip="Stop this sound"
+                               AutomationProperties.Name="Stop this sound" Click="NowPlayingStop_Click">
+                        <ui:SymbolIcon Symbol="Stop20"/>
+                    </ui:Button>
+                </Grid>
+
+                <ui:Button Grid.Column="2"
                            Content="STOP ALL"
                            Appearance="Danger"
                            Width="200"
@@ -1270,7 +1401,7 @@
                            TextTrimming="CharacterEllipsis"
                            Margin="0,0,16,0"
                            Text="Ready"/>
-            </DockPanel>
+            </Grid>
         </Border>
 
     </Grid>

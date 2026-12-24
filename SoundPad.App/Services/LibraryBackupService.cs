@@ -54,6 +54,7 @@ public static class LibraryBackupService
                 Volume            = s.Volume,
                 Hotkey            = s.Hotkey,
                 PlayMode          = s.PlayMode,
+                MidiNote          = s.MidiNote,
                 HotkeyInitialized = s.HotkeyInitialized,
                 IsFavorite        = s.IsFavorite,
                 LastPlayedAt      = s.LastPlayedAt,

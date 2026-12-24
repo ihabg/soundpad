@@ -77,6 +77,12 @@ internal static class SafetyChecks
         new HotkeyService(manager).ReregisterAll([new SoundItem { Hotkey = Key(49) }, new SoundItem { Hotkey = Key(50), PlayMode = PlayMode.Toggle }], null);
         check(manager.Registered.Values.Single(v => v.Key == 50).Modifiers == (6 | 0x4000) && manager.Registered.Values.Single(v => v.Key == 49).Modifiers == 6,
             "Holding the key of a toggled sound does not switch it on and off");
+        manager = new FakeHotkeyManager();
+        var service = new HotkeyService(manager); int random = 0; service.RandomSoundTriggered += () => random++;
+        service.ReregisterAll([], null, randomSoundHotkey: Key(51));
+        manager.Raise(manager.Registered.Single(r => r.Value.Key == 51).Key);
+        service.ReregisterAll([], null, locked: true, randomSoundHotkey: Key(51));
+        check(random == 1 && manager.Registered.Count == 0, "The random sound shortcut works and is released by the soundboard lock");
         check(JsonSerializer.Deserialize<SoundItem>("{}")!.PlayMode == PlayMode.Once, "Existing sounds without a play mode still play once");
     }
 

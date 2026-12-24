@@ -32,6 +32,38 @@ public class CachedSoundSampleProvider : ISampleProvider
     
     private int _position; 
 
+    private int _seekTo = -1;
+    private volatile bool _paused;
+
+    // A paused sound stays in the mixer and plays silence.
+    internal bool Paused { get => _paused; set => _paused = value; }
+
+    // Length and position of what is played, in samples, without the parts that were cut.
+    internal int Length => _segments is not null ? _totalLength : _endSample - _startSample;
+    internal int Position
+    {
+        get
+        {
+            int pending = Volatile.Read(ref _seekTo);
+            return pending >= 0 ? pending : _segments is not null ? _totalPlayed : _position - _startSample;
+        }
+    }
+
+    // Applied by the audio thread at its next read, so it never changes a block halfway.
+    internal void Seek(int sample)
+        => Volatile.Write(ref _seekTo, Math.Clamp(sample, 0, Math.Max(0, Length - 2)) & ~1);
+
+    private void ApplySeek()
+    {
+        int target = Interlocked.Exchange(ref _seekTo, -1);
+        if (target < 0) return;
+        if (_segments is null) { _position = _startSample + target; return; }
+        _segIdx      = 0;
+        _segPos      = _segments.Count > 0 ? _segments[0].S : 0;
+        _totalPlayed = 0;
+        SkipSegmentSamples(target);
+    }
+
     // Repeats the segments, including their fades, until the provider is removed.
     internal bool Loop { get; set; }
 
@@ -111,6 +143,12 @@ public class CachedSoundSampleProvider : ISampleProvider
 
     public int Read(float[] buffer, int offset, int count)
     {
+        if (_paused)
+        {
+            Array.Clear(buffer, offset, count);
+            return count;
+        }
+        ApplySeek();
         return _segments is not null
             ? ReadMultiSegment(buffer, offset, count)
             : ReadSingleSegment(buffer, offset, count);

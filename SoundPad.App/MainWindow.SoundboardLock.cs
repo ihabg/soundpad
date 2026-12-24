@@ -58,6 +58,7 @@ public partial class MainWindow
         if (Matches(_settings.StopAllHotkey)) conflict = "Stop All Sounds";
         if (Matches(_settings.InstantReplayClipHotkey)) conflict = "Save replay clip";
         if (Matches(_settings.InstantReplayToggleHotkey)) conflict = "Toggle Instant Replay";
+        if (Matches(_settings.RandomSoundHotkey)) conflict = "Random sound";
         if (conflict is not null)
         {
             StatusText.Text = $"{binding.DisplayText} is already assigned to {conflict}. Choose another lock shortcut.";

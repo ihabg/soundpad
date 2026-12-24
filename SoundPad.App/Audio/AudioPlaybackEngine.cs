@@ -23,10 +23,14 @@ public class AudioPlaybackEngine : IDisposable
     // the driver never reported an error.
     private const long StallMilliseconds = 2000;
 
+    // Above 1 only when Even loudness raises a quiet sound.
+    private const float MaxSoundGain = 4f;
+
     private IWavePlayer?                   _outputDevice;
     private readonly MixingSampleProvider  _mixer;      // everything sent to the device
     private readonly MixingSampleProvider  _soundMixer; // sound effects only, not the microphone
     private readonly VolumeSampleProvider  _soundGain;
+    private readonly DuckingProvider       _ducking;
     private readonly ReadTracker           _tracker;
     private bool _failed;
     private bool _disposed;
@@ -74,7 +78,8 @@ public class AudioPlaybackEngine : IDisposable
         _soundMixer = new MixingSampleProvider(CachedSound.TargetFormat) { ReadFully = true };
         _soundMixer.MixerInputEnded += (sender, e) => _active.TryRemove(e.SampleProvider, out _);
         _soundGain = new VolumeSampleProvider(_soundMixer);
-        _mixer.AddMixerInput(_soundGain);
+        _ducking = new DuckingProvider(_soundGain);
+        _mixer.AddMixerInput(_ducking);
         _tracker = new ReadTracker(_mixer);
 
         
@@ -86,6 +91,14 @@ public class AudioPlaybackEngine : IDisposable
     {
         get => _soundGain.Volume;
         set => _soundGain.Volume = Math.Clamp(value, 0f, 1f);
+    }
+
+    // Volume the sounds fade to while someone is talking; 1 means no ducking.
+    // Safe to set from any thread.
+    public float DuckingGain
+    {
+        get => _ducking.Target;
+        set => _ducking.Target = Math.Clamp(value, 0f, 1f);
     }
 
     public bool HasFailed => _failed
@@ -163,8 +176,8 @@ public class AudioPlaybackEngine : IDisposable
     {
         var source = new CachedSoundSampleProvider(sound);
         ISampleProvider top = source;
-        if (volume < 0.999f)
-            top = new VolumeSampleProvider(source) { Volume = Math.Clamp(volume, 0f, 1f) };
+        if (Math.Abs(volume - 1f) > 0.001f)
+            top = new VolumeSampleProvider(source) { Volume = Math.Clamp(volume, 0f, MaxSoundGain) };
         _active.TryAdd(top, 0);
         _soundMixer.AddMixerInput(top);
         return new PlaybackHandle(top, source);
@@ -180,8 +193,8 @@ public class AudioPlaybackEngine : IDisposable
         var source = new CachedSoundSampleProvider(
             sound, startSample, endSample, fadeInSamples, fadeOutSamples);
         ISampleProvider top = source;
-        if (volume < 0.999f)
-            top = new VolumeSampleProvider(source) { Volume = Math.Clamp(volume, 0f, 1f) };
+        if (Math.Abs(volume - 1f) > 0.001f)
+            top = new VolumeSampleProvider(source) { Volume = Math.Clamp(volume, 0f, MaxSoundGain) };
         _active.TryAdd(top, 0);
         _soundMixer.AddMixerInput(top);
         return new PlaybackHandle(top, source);
@@ -198,8 +211,8 @@ public class AudioPlaybackEngine : IDisposable
         source.SkipSegmentSamples(skipSamples);
         source.Loop = loop;
         ISampleProvider top = source;
-        if (volume < 0.999f)
-            top = new VolumeSampleProvider(source) { Volume = Math.Clamp(volume, 0f, 1f) };
+        if (Math.Abs(volume - 1f) > 0.001f)
+            top = new VolumeSampleProvider(source) { Volume = Math.Clamp(volume, 0f, MaxSoundGain) };
         _active.TryAdd(top, 0);
         _soundMixer.AddMixerInput(top);
         return new PlaybackHandle(top, source);

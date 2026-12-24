@@ -10,7 +10,7 @@ Play sounds to any output device, route them through Discord via VB-CABLE, and a
 - **Soundboard shortcut lock** — click the lock beside the sound count to release all SoundPad global hotkeys to your game. The icon changes between open/cyan and closed/yellow, with a LOCKED label. Set a toggle shortcut by right-clicking the lock or going to Settings → Global Shortcuts → Soundboard lock. While locked, only this toggle shortcut remains registered; sound, Stop All, and replay shortcuts are released. Mouse controls and any already-playing audio continue normally. The state and shortcut persist across restarts and deck changes.
 
 - **Recording workspace** — a dedicated Recording tab for Instant Replay, manual capture, and recent clips. Save the last 15, 30, or 60 seconds (or the full replay buffer); record new clips up to 5 minutes, with automatic saving at the limit or on app exit. Capture the selected system output with an optional microphone. View live levels and saved waveforms, preview locally on the monitor output, trim non-destructively in the sound editor, then add a copy to your active deck. Recording history persists in `%AppData%\SoundPad\Recordings`; unadded recordings stay separate from decks and are not included in library ZIP backups.
-- **Sound library** — add any MP3/WAV/OGG/FLAC/AAC file, give it a display name, category, and tags; set per-sound volume; search by name, category, or tag; filter by tag; sort by Manual order, Name A–Z, Name Z–A, Newest, Oldest, Category, or Favorites first; Manual order enables drag-and-drop reorder
+- **Sound library** — add any MP3/WAV/OGG/FLAC/AAC/M4A file, give it a display name, category, and tags; set per-sound volume; search by name, category, or tag; filter by tag; sort by Manual order, Name A–Z, Name Z–A, Newest, Oldest, Category, or Favorites first; Manual order enables drag-and-drop reorder
 - **Profiles / Decks** — organize sounds into named decks; create, rename, duplicate, and delete decks; the active deck persists across restarts; sounds, categories, and hotkeys are all per-deck; switching decks stops active sound effects but does not interrupt mic passthrough; the Stop All hotkey remains global
 - **Grid / Pad View** — toggle between List and Grid view using the toolbar buttons; List View shows the full editing table and is best for managing sounds; Grid View shows large clickable pads (name, category, hotkey, and favorite star) optimized for quick soundboard use during Discord sessions or gaming; active pads highlight and show a ▶ indicator; hotkey presses highlight the correct pad; Stop All clears all pad highlights; search and category filters work in Grid View; deck switching refreshes the grid; right-click any pad for the same actions as List View; selected view persists across restarts; drag pads or rows to reorder sounds within the active deck — order persists after restart and affects both views; Grid View pad size is configurable (Small / Medium / Large); Compact Grid Mode hides category badges and favorite stars for a denser layout
 - **Mini Mode / Floating Soundboard** — click **Mini** in the toolbar to open a compact always-on-top floating window showing every pad in the active deck; play or stop sounds directly from Mini Mode; active state syncs bidirectionally with the main window — playing from either UI highlights the pad in both; Stop All works from either window; deck switching and active deck renames update Mini Mode automatically; the pin button toggles always-on-top; closing Mini Mode hides it without exiting the app; Mini Mode window size and position persist across restarts; hotkeys continue to work while Mini Mode has keyboard focus; designed for Discord and gaming use where the main window is hidden in the tray
@@ -23,6 +23,12 @@ Play sounds to any output device, route them through Discord via VB-CABLE, and a
 - **Play modes** — set each sound to play once, loop until stopped, play while held, or stop when pressed again; works with hotkeys, rows, pads, and Mini Mode
 - **Master volumes** — separate volumes for what you hear and what others hear
 - **Automatic device reconnect** — when headphones or a virtual cable are unplugged, SoundPad falls back safely and switches back when they return
+- **Now playing bar** — pause, seek, or stop the newest sound from the footer
+- **Auto push-to-talk** — holds your Discord or game talk key while sounds play to others (off by default)
+- **Voice ducking** — lowers sounds while you talk (off by default)
+- **Even loudness** — makes loud and quiet sounds feel equally loud (off by default)
+- **Random sound** — play a random sound from the current view, with a button or a global hotkey
+- **MIDI controllers** — assign sounds to pads or keys (off by default)
 - **Active sound controls** — each playing sound shows a live Stop button on its row; the row highlights while active
 - **Playback mode** — choose between **Mix** (all sounds play simultaneously) or **Interrupt** (each new sound stops the previous one)
 - **Global hotkeys** — assign Ctrl+Alt+1…N (or any combo) to sounds; they fire even when the app is minimised or hidden
@@ -44,7 +50,7 @@ Play sounds to any output device, route them through Discord via VB-CABLE, and a
 
 ## Installation
 
-1. Download **SoundPad-Setup-1.19.0.exe** from the Releases page.
+1. Download **SoundPad-Setup-1.20.0.exe** from the Releases page.
 2. Run the installer. No administrator password is needed — it installs per-user to  
    `%LocalAppData%\Programs\SoundPad`.
 3. Optionally tick **Create a Desktop shortcut** during setup.
@@ -360,7 +366,7 @@ Even if the source file is already an MP3, SoundPad re-renders it through the ed
 
 ### Works for
 
-- Any imported sound (MP3, WAV, OGG, FLAC, AAC)
+- Any imported sound (MP3, WAV, OGG, FLAC, AAC, M4A)
 - Instant Replay WAV clips saved from the Instant Replay feature
 
 ### Future
@@ -456,7 +462,7 @@ The selected sort is saved to `settings.json` and restored on restart. Old `sett
 
 ## Drag-and-drop import
 
-Drag one or more audio files (MP3, WAV, OGG, FLAC, AAC) from File Explorer directly onto the Sound Library panel. SoundPad copies the files to its app-data folder and adds them to the library immediately — no dialog needed.
+Drag one or more audio files (MP3, WAV, OGG, FLAC, AAC, M4A) from File Explorer directly onto the Sound Library panel. SoundPad copies the files to its app-data folder and adds them to the library immediately — no dialog needed.
 
 ---
 
@@ -752,6 +758,41 @@ If a device is unplugged while SoundPad is running:
 - **Microphone** passthrough stops. SoundPad does not switch to a different microphone by itself.
 
 SoundPad switches back to your chosen devices when they return. Windows notifies it about device changes, so nothing runs in the background to check for them. Instant Replay capture devices are not reconnected automatically.
+
+---
+
+## Voice: push-to-talk and ducking
+
+**Settings tab → Voice**
+
+- **Auto push-to-talk** holds your talk key while a sound plays on the Virtual Output, and releases it shortly after the last sound ends. Choose the key with **Set talk key**; side mouse buttons work too. Ctrl, Alt, Shift, and Win are not offered because they would interfere with SoundPad's shortcuts.
+  - The key press is simulated. Some games' anti-cheat may not allow that, so check your game's rules before using it.
+  - The active window also receives the key, so a letter key can type one character in a chat box. A side mouse button or an unused key such as F13 avoids this.
+  - Windows does not pass simulated keys to games running as administrator unless SoundPad also runs as administrator.
+- **Lower sounds while I talk** reduces sounds on both outputs while your microphone picks up your voice. It uses the audio that microphone passthrough already captures, so passthrough must be on.
+
+---
+
+## Even loudness
+
+**Settings tab → Sound Playback → Even loudness** measures how loud each sound feels (ITU-R BS.1770) and adjusts its playback to a common level. Each sound is measured once, on a low-priority background thread, and the result is saved. Quiet sounds are raised only as far as their peaks allow. Your files and volume settings are not changed.
+
+---
+
+## Now playing and random sound
+
+While a sound plays, the footer shows its name and position with **Pause**, a seek bar, and **Stop**. When several sounds overlap, it controls the newest one. It is not redrawn while SoundPad is minimized or in the tray.
+
+**Random** plays one of the sounds the current category, tag, and search show. Set a global hotkey for it under **Settings → Global Shortcuts**.
+
+---
+
+## MIDI controllers
+
+1. Turn on **Settings tab → MIDI Controller** and choose your controller.
+2. Right-click a sound → **MIDI Pad → Assign…**, then press a pad or key.
+
+Pads follow each sound's play mode, including **Hold to play**, and are ignored while the soundboard is locked. If you plug in a controller later, open the controller list to find it.
 
 ---
 

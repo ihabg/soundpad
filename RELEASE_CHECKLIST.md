@@ -1,3 +1,11 @@
+# SoundPad v1.18.4 — Release validation
+
+- 114 automated audio and workspace checks, including 12 new checks for preview pause/resume, seeking, Back to Start, fades, cut blocks, and rendered effects.
+- Packaging verification covers self-contained Release output, Inno Setup compilation, portable ZIP contents, SHA256 hashes, and public GitHub downloads.
+- Clean-machine installation and extended game/Discord routing were not repeated.
+
+---
+
 # SoundPad v1.18.3 — Release validation
 
 - 102 automated audio and workspace checks cover editor speed/timeline fixes, overlapping playback, shared effect controls, creative DSP, stereo separation, tails, persistence, and Undo/Redo.

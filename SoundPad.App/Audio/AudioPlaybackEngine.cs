@@ -19,8 +19,20 @@ public sealed record PlaybackHandle(
 
 public class AudioPlaybackEngine : IDisposable
 {
-    private readonly IWavePlayer           _outputDevice;
-    private readonly MixingSampleProvider  _mixer;
+    // Without a read for this long, an open output is considered dead even if
+    // the driver never reported an error.
+    private const long StallMilliseconds = 2000;
+
+    private IWavePlayer?                   _outputDevice;
+    private readonly MixingSampleProvider  _mixer;      // everything sent to the device
+    private readonly MixingSampleProvider  _soundMixer; // sound effects only, not the microphone
+    private readonly VolumeSampleProvider  _soundGain;
+    private readonly ReadTracker           _tracker;
+    private bool _failed;
+    private bool _disposed;
+
+    // Raised when the output device stops by itself, for example after being unplugged.
+    public event Action? OutputFailed;
 
     
     
@@ -39,14 +51,17 @@ public class AudioPlaybackEngine : IDisposable
     public AudioPlaybackEngine(int deviceNumber    = AudioDevice.DefaultDeviceNumber,
                                 int desiredLatency  = 300,
                                 int numberOfBuffers = 3)
-        : this(new WaveOutEvent
+        : this(CreateOutput(deviceNumber, desiredLatency, numberOfBuffers))
+    {
+    }
+
+    internal static IWavePlayer CreateOutput(int deviceNumber, int desiredLatency, int numberOfBuffers)
+        => new WaveOutEvent
         {
             DeviceNumber = deviceNumber,
             DesiredLatency = desiredLatency,
             NumberOfBuffers = numberOfBuffers
-        })
-    {
-    }
+        };
 
     internal AudioPlaybackEngine(IWavePlayer outputDevice)
     {
@@ -56,12 +71,79 @@ public class AudioPlaybackEngine : IDisposable
         {
             ReadFully = true
         };
-        _mixer.MixerInputEnded += (sender, e) => _active.TryRemove(e.SampleProvider, out _);
+        _soundMixer = new MixingSampleProvider(CachedSound.TargetFormat) { ReadFully = true };
+        _soundMixer.MixerInputEnded += (sender, e) => _active.TryRemove(e.SampleProvider, out _);
+        _soundGain = new VolumeSampleProvider(_soundMixer);
+        _mixer.AddMixerInput(_soundGain);
+        _tracker = new ReadTracker(_mixer);
 
         
-        _outputDevice = outputDevice;
-        _outputDevice.Init(_mixer);
-        _outputDevice.Play(); 
+        Open(outputDevice);
+    }
+
+    // Master volume of all sounds on this output. The microphone has its own volume.
+    public float SoundVolume
+    {
+        get => _soundGain.Volume;
+        set => _soundGain.Volume = Math.Clamp(value, 0f, 1f);
+    }
+
+    public bool HasFailed => _failed
+        || Environment.TickCount64 - _tracker.LastRead > StallMilliseconds;
+
+    // Moves this engine to another device. Playing sounds and the microphone continue there.
+    internal void SwitchOutput(Func<IWavePlayer> createOutput)
+    {
+        _failed = true;
+        CloseOutput();
+        Open(createOutput());
+    }
+
+    private void Open(IWavePlayer output)
+    {
+        try
+        {
+            output.PlaybackStopped += Output_PlaybackStopped;
+            output.Init(_tracker);
+            output.Play();
+        }
+        catch
+        {
+            output.PlaybackStopped -= Output_PlaybackStopped;
+            output.Dispose();
+            throw;
+        }
+        _outputDevice     = output;
+        _tracker.LastRead = Environment.TickCount64;
+        _failed           = false;
+    }
+
+    private void CloseOutput()
+    {
+        if (_outputDevice is not { } output) return;
+        _outputDevice = null;
+        output.PlaybackStopped -= Output_PlaybackStopped;
+        try { output.Stop(); } catch { }
+        // Closing a device that was unplugged can report a driver error.
+        try { output.Dispose(); } catch { }
+    }
+
+    private void Output_PlaybackStopped(object? sender, StoppedEventArgs e)
+    {
+        if (_disposed || !ReferenceEquals(sender, _outputDevice)) return;
+        _failed = true;
+        OutputFailed?.Invoke();
+    }
+
+    private sealed class ReadTracker(ISampleProvider source) : ISampleProvider
+    {
+        public long LastRead = Environment.TickCount64;
+        public WaveFormat WaveFormat => source.WaveFormat;
+        public int Read(float[] buffer, int offset, int count)
+        {
+            Volatile.Write(ref LastRead, Environment.TickCount64);
+            return source.Read(buffer, offset, count);
+        }
     }
 
     
@@ -70,7 +152,7 @@ public class AudioPlaybackEngine : IDisposable
     {
         var source = new CachedSoundSampleProvider(sound);
         _active.TryAdd(source, 0);
-        _mixer.AddMixerInput(source);
+        _soundMixer.AddMixerInput(source);
         return new PlaybackHandle(source, source);
     }
 
@@ -84,7 +166,7 @@ public class AudioPlaybackEngine : IDisposable
         if (volume < 0.999f)
             top = new VolumeSampleProvider(source) { Volume = Math.Clamp(volume, 0f, 1f) };
         _active.TryAdd(top, 0);
-        _mixer.AddMixerInput(top);
+        _soundMixer.AddMixerInput(top);
         return new PlaybackHandle(top, source);
     }
 
@@ -101,7 +183,7 @@ public class AudioPlaybackEngine : IDisposable
         if (volume < 0.999f)
             top = new VolumeSampleProvider(source) { Volume = Math.Clamp(volume, 0f, 1f) };
         _active.TryAdd(top, 0);
-        _mixer.AddMixerInput(top);
+        _soundMixer.AddMixerInput(top);
         return new PlaybackHandle(top, source);
     }
 
@@ -109,15 +191,17 @@ public class AudioPlaybackEngine : IDisposable
     
     
     public PlaybackHandle Play(CachedSound sound, float volume,
-        IReadOnlyList<(int S, int E)> segments, int fadeInSamples, int fadeOutSamples, int skipSamples = 0)
+        IReadOnlyList<(int S, int E)> segments, int fadeInSamples, int fadeOutSamples, int skipSamples = 0,
+        bool loop = false)
     {
         var source = new CachedSoundSampleProvider(sound, segments, fadeInSamples, fadeOutSamples);
         source.SkipSegmentSamples(skipSamples);
+        source.Loop = loop;
         ISampleProvider top = source;
         if (volume < 0.999f)
             top = new VolumeSampleProvider(source) { Volume = Math.Clamp(volume, 0f, 1f) };
         _active.TryAdd(top, 0);
-        _mixer.AddMixerInput(top);
+        _soundMixer.AddMixerInput(top);
         return new PlaybackHandle(top, source);
     }
 
@@ -126,7 +210,7 @@ public class AudioPlaybackEngine : IDisposable
     public void StopAll()
     {
         foreach (var provider in _active.Keys)
-            _mixer.RemoveMixerInput(provider);
+            _soundMixer.RemoveMixerInput(provider);
 
         _active.Clear();
     }
@@ -137,7 +221,7 @@ public class AudioPlaybackEngine : IDisposable
     public void StopOne(ISampleProvider topProvider)
     {
         if (_active.TryRemove(topProvider, out _))
-            _mixer.RemoveMixerInput(topProvider);
+            _soundMixer.RemoveMixerInput(topProvider);
     }
 
     
@@ -157,8 +241,8 @@ public class AudioPlaybackEngine : IDisposable
 
     public void Dispose()
     {
-        _outputDevice.Stop();
+        _disposed = true;
         StopAll();
-        _outputDevice.Dispose();
+        CloseOutput();
     }
 }

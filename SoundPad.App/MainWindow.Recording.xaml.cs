@@ -510,6 +510,7 @@ public partial class MainWindow
             var sound = await Task.Run(() => new CachedSound(clip.Sound.FilePath));
             if (_recordingWorkspaceClosed || !_recordings.Contains(clip)) return;
             var dlg = new EditSoundDialog(this, clip.Sound, sound, new[] { "Clips" }, [], _monitorEngine);
+            dlg.PlayModePanel.Visibility = Visibility.Collapsed;
             if (dlg.ShowDialog() != true) return;
             var item = clip.Sound;
             item.DisplayName = dlg.ResultName; item.Category = dlg.ResultCategory; item.Tags = dlg.ResultTags;

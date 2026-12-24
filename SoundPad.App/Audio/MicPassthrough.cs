@@ -42,6 +42,9 @@ public class MicPassthrough : IDisposable
     
     public float Volume { get; private set; } = 1.0f;
 
+    // True when the microphone stopped by itself, for example after being unplugged.
+    public bool HasFailed { get; private set; }
+
     public MicPassthrough(AudioPlaybackEngine engine)
     {
         _engine = engine;
@@ -77,6 +80,12 @@ public class MicPassthrough : IDisposable
         
         
         var buffer = _buffer;
+        var input = _waveIn;
+        HasFailed = false;
+        input.RecordingStopped += (_, e) =>
+        {
+            if (e.Exception is not null && ReferenceEquals(input, _waveIn)) HasFailed = true;
+        };
         _waveIn.DataAvailable += (_, e) => buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
 
         

@@ -63,7 +63,9 @@ internal static class OverlapPlaybackChecks
         public void Play() => PlaybackState = PlaybackState.Playing;
         public void Pause() => PlaybackState = PlaybackState.Paused;
         public void Stop() { PlaybackState = PlaybackState.Stopped; PlaybackStopped?.Invoke(this, new StoppedEventArgs()); }
-        public void Dispose() { }
+        public void Dispose() => Disposed = true;
+        internal bool Disposed { get; private set; }
+        internal void Fail() => PlaybackStopped?.Invoke(this, new StoppedEventArgs(new InvalidOperationException("unplugged")));
         internal float[] Read(int samples)
         {
             var bytes = new byte[samples * 4];

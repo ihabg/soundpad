@@ -45,6 +45,7 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
     public double?             ResultFadeIn     { get; private set; }
     public double?             ResultFadeOut    { get; private set; }
     public HotkeyBinding?      ResultHotkey     { get; private set; }
+    public PlayMode            ResultPlayMode   { get; private set; }
     public bool                WasHotkeyChanged { get; private set; }
     public List<AudioSegment>? ResultSegments    { get; private set; }
     public bool                ResultReverseAudio  { get; private set; }
@@ -167,6 +168,9 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
             CategoryBox.Items.Add(cat);
         }
         CategoryBox.Text = string.IsNullOrWhiteSpace(item.Category) ? "General" : item.Category;
+
+        PlayModeBox.ItemsSource   = PlayModes.All.Select(m => m.Label).ToList();
+        PlayModeBox.SelectedIndex = Math.Max(0, Array.FindIndex(PlayModes.All, m => m.Mode == item.PlayMode));
 
         
         TagsBox.Text = item.Tags is { Count: > 0 } ? string.Join(", ", item.Tags) : "";
@@ -1554,6 +1558,7 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
         ResultFadeIn   = fadeIn;
         ResultFadeOut  = fadeOut;
         ResultHotkey   = _pendingHotkey;
+        ResultPlayMode = PlayModes.All[Math.Max(0, PlayModeBox.SelectedIndex)].Mode;
 
         
         

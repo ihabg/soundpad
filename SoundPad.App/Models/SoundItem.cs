@@ -9,6 +9,7 @@ public class SoundItem
     public string         Category          { get; set; } = "General";
     public float          Volume            { get; set; } = 1.0f;
     public HotkeyBinding? Hotkey            { get; set; }
+    public PlayMode       PlayMode          { get; set; } = PlayMode.Once;
 
     
     

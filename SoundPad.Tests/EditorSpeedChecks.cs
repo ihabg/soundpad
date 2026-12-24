@@ -20,6 +20,7 @@ internal static class EditorSpeedChecks
                 SharedEffectsChecks.Run(check);
                 OverlapPlaybackChecks.Run(check);
                 PreviewResumeChecks.Run(check);
+                PlaybackControlChecks.Run(check);
                 var owner = new Window();
                 new System.Windows.Interop.WindowInteropHelper(owner).EnsureHandle();
                 var samples = new float[60 * 96000];

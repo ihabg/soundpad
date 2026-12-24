@@ -544,6 +544,28 @@
                                                Margin="0,0,0,6"/>
                                     <ComboBox x:Name="MonitorComboBox"
                                               SelectionChanged="MonitorComboBox_SelectionChanged"/>
+                                    <DockPanel Margin="0,10,0,0" ToolTip="Volume of all sounds on your headphones or speakers">
+                                        <TextBlock DockPanel.Dock="Left"
+                                                   Text="What you hear"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,10,0"
+                                                   Width="120"/>
+                                        <TextBlock x:Name="MonitorVolumeLabel"
+                                                   DockPanel.Dock="Right"
+                                                   Text="100%"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   TextAlignment="Right"
+                                                   Width="38"/>
+                                        <Slider x:Name="MonitorVolumeSlider"
+                                                Minimum="0" Maximum="100" Value="100"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="What you hear"
+                                                ValueChanged="MonitorVolumeSlider_ValueChanged"/>
+                                    </DockPanel>
 
                                     <TextBlock Text="Virtual / Cable Output"
                                                FontSize="12"
@@ -551,6 +573,28 @@
                                                Margin="0,14,0,6"/>
                                     <ComboBox x:Name="VirtualComboBox"
                                               SelectionChanged="VirtualComboBox_SelectionChanged"/>
+                                    <DockPanel Margin="0,10,0,0" ToolTip="Volume of all sounds sent to Discord or your game. Your microphone has its own volume.">
+                                        <TextBlock DockPanel.Dock="Left"
+                                                   Text="What others hear"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,10,0"
+                                                   Width="120"/>
+                                        <TextBlock x:Name="VirtualVolumeLabel"
+                                                   DockPanel.Dock="Right"
+                                                   Text="100%"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   TextAlignment="Right"
+                                                   Width="38"/>
+                                        <Slider x:Name="VirtualVolumeSlider"
+                                                Minimum="0" Maximum="100" Value="100"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="What others hear"
+                                                ValueChanged="VirtualVolumeSlider_ValueChanged"/>
+                                    </DockPanel>
                                 </StackPanel>
                             </ui:Card>
 

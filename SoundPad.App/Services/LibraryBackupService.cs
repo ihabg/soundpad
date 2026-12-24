@@ -13,7 +13,29 @@ public static class LibraryBackupService
 
     
     
+    // Writes the whole backup to a temporary file and checks it before replacing
+    // zipPath, so a failed export never destroys the previous backup.
     public static void Export(IReadOnlyList<Deck> decks, string zipPath)
+    {
+        string temporary = zipPath + ".partial";
+        try
+        {
+            int entries = WriteBackup(decks, temporary);
+            using (var check = ZipFile.OpenRead(temporary))
+            {
+                if (check.Entries.Count != entries || check.GetEntry("decks.json") is null)
+                    throw new InvalidDataException("The new backup is incomplete.");
+            }
+            File.Move(temporary, zipPath, overwrite: true);
+        }
+        catch
+        {
+            try { File.Delete(temporary); } catch { }
+            throw;
+        }
+    }
+
+    private static int WriteBackup(IReadOnlyList<Deck> decks, string zipPath)
     {
         
         var exportDecks = decks.Select(deck => new Deck
@@ -31,6 +53,7 @@ public static class LibraryBackupService
                 Category          = s.Category,
                 Volume            = s.Volume,
                 Hotkey            = s.Hotkey,
+                PlayMode          = s.PlayMode,
                 HotkeyInitialized = s.HotkeyInitialized,
                 IsFavorite        = s.IsFavorite,
                 LastPlayedAt      = s.LastPlayedAt,
@@ -73,6 +96,7 @@ public static class LibraryBackupService
                 zip.CreateEntryFromFile(src.FilePath, $"Sounds/{fileName}", CompressionLevel.Optimal);
             }
         }
+        return addedFiles.Count + 2;
     }
 
     

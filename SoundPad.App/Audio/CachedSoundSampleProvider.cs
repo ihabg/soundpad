@@ -32,10 +32,13 @@ public class CachedSoundSampleProvider : ISampleProvider
     
     private int _position; 
 
+    // Repeats the segments, including their fades, until the provider is removed.
+    internal bool Loop { get; set; }
+
     public WaveFormat WaveFormat => _sound.WaveFormat;
 
     public bool IsFinished => _segments is not null
-        ? _segIdx >= _segments.Count
+        ? _segIdx >= _segments.Count && (!Loop || _totalLength <= 0)
         : _position >= _endSample;
 
     
@@ -154,8 +157,15 @@ public class CachedSoundSampleProvider : ISampleProvider
     {
         int written = 0;
 
-        while (written < count && _segIdx < _segments!.Count)
+        while (written < count)
         {
+            if (_segIdx >= _segments!.Count)
+            {
+                if (!Loop || _totalLength <= 0) break;
+                _segIdx      = 0;
+                _segPos      = _segments[0].S;
+                _totalPlayed = 0;
+            }
             var (segS, segE) = _segments[_segIdx];
             int segAvailable = segE - _segPos;
 

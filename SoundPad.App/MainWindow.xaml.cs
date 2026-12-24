@@ -71,6 +71,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private string?                  _lastUpdateTag;
     private string?                  _installerAssetUrl;
     private string?                  _installerAssetName;
+    private string?                  _installerChecksumUrl;
     private CancellationTokenSource? _downloadCts;
     private bool                     _isDownloading;
 
@@ -81,7 +82,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         public Guid            SoundId       { get; init; }
         public PlaybackHandle? MonitorHandle { get; init; }
-        public PlaybackHandle? VirtualHandle { get; init; }
+        public PlaybackHandle? VirtualHandle { get; set; }
 
         public bool IsFinished =>
             (MonitorHandle is null || MonitorHandle.IsFinished) &&
@@ -475,6 +476,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         _lastUpdateTag       = result.LatestTag;
         _installerAssetUrl   = result.InstallerAssetUrl;
         _installerAssetName  = result.InstallerAssetName;
+        _installerChecksumUrl = result.InstallerChecksumUrl;
 
         UpdateVersionText.Text = $"Version {result.LatestTag} is available";
 
@@ -553,6 +555,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             localPath = await UpdateDownloadService.DownloadAsync(
                 _installerAssetUrl,
+                _installerChecksumUrl,
                 fileName,
                 progress,
                 _downloadCts.Token);
@@ -586,7 +589,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             return;
         }
 
-        DownloadStatusText.Text = "Download complete. Ready to install.";
+        DownloadStatusText.Text = "Download verified. Ready to install.";
 
         var confirm = MessageBox.Show(
             $"SoundPad will close and the installer will launch.\n\nInstall {_lastUpdateTag} now?",
@@ -819,6 +822,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             for (int i = 0; i < items.Count; i++)
                 if (nameOf(items[i]) == savedName)
                     return i;
+            // Device numbers shift when devices come and go, so the number alone
+            // could silently pick a different device.
+            return -1;
         }
 
         if (savedNumber is not null)
@@ -873,7 +879,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         var item = _library.FirstOrDefault(x => x.Id == soundId);
         if (item is not null)
-            PlayLibraryItem(item);
+            TriggerSound(item, (int)(item.Hotkey?.Key ?? 0));
     }
 
     private void OnStopAllHotkeyTriggered() => StopAllSounds();
@@ -894,6 +900,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
             StartupLogger.Log("PopulateDeviceLists begin");
             PopulateDeviceLists();
+            RestoreMasterVolumes();
             StartupLogger.Log("PopulateDeviceLists done");
 
             StartupLogger.Log("PopulateMicList begin");
@@ -902,6 +909,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
             StartupLogger.Log("RestoreMicPassthroughState begin");
             RestoreMicPassthroughState();
+            StartDeviceWatcher();
             StartupLogger.Log("RestoreSelectedTab begin");
             RestoreSelectedTab();
             StartupLogger.Log("RestoreBehaviorSettings begin");
@@ -1323,6 +1331,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 FadeInSeconds     = s.FadeInSeconds,
                 FadeOutSeconds    = s.FadeOutSeconds,
                 PadColor          = s.PadColor,
+                PlayMode          = s.PlayMode,
+                Tags              = s.Tags?.ToList(),
+                Segments          = s.Segments?.ToList(),
+                ReverseAudio      = s.ReverseAudio,
+                NormalizeAudio    = s.NormalizeAudio,
+                PlaybackSpeed     = s.PlaybackSpeed,
+                Effects           = s.Effects is null ? null : new(s.Effects),
                 CreatedAt         = DateTime.UtcNow
             }).ToList()
         };
@@ -1549,12 +1564,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             VerticalAlignment   = VerticalAlignment.Center,
             Icon                = new UiSymbolIcon { Symbol = SymbolRegular.Play20 }
         };
+        playStopBtn.PreviewMouseLeftButtonDown += (_, _) =>
+        {
+            if (capturedItem.PlayMode == PlayMode.Hold) TriggerSound(capturedItem);
+        };
         playStopBtn.Click += (_, _) =>
         {
-            if (InterruptPreviousSounds && _activePlaybacks.ContainsKey(capturedItem.Id))
-                StopSoundById(capturedItem.Id);
-            else
-                PlayLibraryItem(capturedItem);
+            if (capturedItem.PlayMode != PlayMode.Hold) TriggerSound(capturedItem);
         };
         Grid.SetColumn(playStopBtn, 0);
         grid.Children.Add(playStopBtn);
@@ -1563,6 +1579,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var nameBlock = new TextBlock
         {
             Text              = item.DisplayName,
+            ToolTip           = item.PlayMode == PlayMode.Once ? null : PlayModes.Label(item.PlayMode),
             Foreground        = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"],
             FontSize          = 13,
             FontWeight        = FontWeights.SemiBold,
@@ -1762,8 +1779,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         row.MouseLeftButtonDown += (_, e) =>
         {
-            if (e.ClickCount == 2)
-                PlayLibraryItem(capturedItem);
+            if (e.ClickCount != 2) return;
+            if (capturedItem.PlayMode == PlayMode.Once) PlayLibraryItem(capturedItem);
+            else TriggerSound(capturedItem);
         };
 
         
@@ -1778,7 +1796,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             {
                 row.Background = Brushes.Transparent;
             }
-            playStopBtn.Icon = new UiSymbolIcon { Symbol = active && InterruptPreviousSounds ? SymbolRegular.Stop20 : SymbolRegular.Play20 };
+            playStopBtn.Icon = new UiSymbolIcon { Symbol = active && PressStops(capturedItem) ? SymbolRegular.Stop20 : SymbolRegular.Play20 };
         };
         _rowControls[item.Id] = new RowControls(setActive);
 
@@ -2796,16 +2814,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _dragStartPoint = Mouse.GetPosition(GridPanel);
             _dragReady      = true;
             _pendingPlayId  = capturedItem.Id;
+            if (capturedItem.PlayMode == PlayMode.Hold) TriggerSound(capturedItem);
         };
         card.MouseLeftButtonUp += (_, _) =>
         {
             if (_pendingPlayId != capturedItem.Id) return;
             _pendingPlayId = Guid.Empty;
             _dragReady     = false;
-            if (InterruptPreviousSounds && _activePlaybacks.ContainsKey(capturedItem.Id))
-                StopSoundById(capturedItem.Id);
-            else
-                PlayLibraryItem(capturedItem);
+            if (capturedItem.PlayMode != PlayMode.Hold) TriggerSound(capturedItem);
         };
 
         
@@ -2859,6 +2875,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         ctx.Items.Add(editMenuItem);
         ctx.Items.Add(favMenuItem);
         ctx.Items.Add(dupMenuItem);
+        ctx.Items.Add(BuildPlayModeMenu(item));
         ctx.Items.Add(mixMenuItem);
         var colorMenuItem = new MenuItem { Header = "Color…" };
         colorMenuItem.Click += (_, _) => OpenColorPicker(item);
@@ -3088,6 +3105,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         item.PlaybackSpeed    = dlg.ResultPlaybackSpeed;
         item.Effects = dlg.ResultEffects;
         _processedSounds.Remove(item.Id);
+        if (item.PlayMode != dlg.ResultPlayMode)
+        {
+            StopSoundById(item.Id);
+            item.PlayMode = dlg.ResultPlayMode;
+            if (item.Hotkey is not null && !dlg.WasHotkeyChanged) ReregisterAllHotkeysAndReport("play-mode");
+        }
 
         if (dlg.WasHotkeyChanged)
         {
@@ -3128,6 +3151,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             return;
 
         var name = item.DisplayName;
+        StopSoundById(item.Id);
         _cachedSounds.Remove(item.Id);
         _processedSounds.Remove(item.Id);
         _library.Remove(item);
@@ -3214,6 +3238,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             Category         = source.Category,
             Tags             = source.Tags?.ToList(),
             Volume           = source.Volume,
+            PlayMode         = source.PlayMode,
             TrimStartSeconds = source.TrimStartSeconds,
             TrimEndSeconds   = source.TrimEndSeconds,
             FadeInSeconds    = source.FadeInSeconds,
@@ -3571,6 +3596,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     internal void StopSoundById(Guid soundId)
     {
+        CancelPendingPlay(soundId);
         if (!_activePlaybacks.TryGetValue(soundId, out var playbacks))
             return;
 
@@ -3594,6 +3620,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void ClearAllActivePlaybacks()
     {
+        CancelAllPendingPlays();
         _soundEditor?.StopPlayback();
         StopRecordingPreview();
         _monitorEngine?.StopAll();
@@ -3638,6 +3665,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (!_processedSounds.TryGetValue(item.Id, out var processed))
         {
+            object? ticket = null;
+            if (item.PlayMode != PlayMode.Once) _pendingPlays[item.Id] = ticket = new object();
             StatusText.Text = $"Rendering effects for {item.DisplayName}…";
             var    segments    = GetSegments(rawSound, item);
             var effects = AudioEffectCatalog.FromItem(item);
@@ -3649,7 +3678,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
                 
                 if (renderEpoch != _effectRenderEpoch) return;
-
+                bool cancelled = ticket is not null
+                    && !(_pendingPlays.TryGetValue(item.Id, out var pending) && ReferenceEquals(pending, ticket));
+                if (ticket is not null && !cancelled) _pendingPlays.Remove(item.Id);
                 if (rendered.Length == 0)
                 {
                     StatusText.Text = $"Nothing to play: {item.DisplayName}";
@@ -3657,9 +3688,11 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 }
                 processed = new CachedSound(rendered);
                 _processedSounds[item.Id] = processed;
+                if (cancelled) return;
             }
             catch (Exception ex)
             {
+                CancelPendingPlay(item.Id);
                 AppLogger.Error("Effects", $"Render failed: {item.DisplayName}", ex);
                 StatusText.Text = $"Render failed: {item.DisplayName} — {ex.Message}";
                 return;
@@ -3709,13 +3742,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 segments    = GetSegments(sound, item);
             }
 
-            bool hasTrimFadeCuts = processedSound is not null
+            bool loop = item.PlayMode == PlayMode.Loop;
+            bool hasTrimFadeCuts = loop || processedSound is not null
                 || item.TrimStartSeconds.HasValue || item.TrimEndSeconds.HasValue
                 || item.FadeInSeconds.HasValue || item.FadeOutSeconds.HasValue
                 || (item.Segments is not null && item.Segments.Count > 0);
 
             PlaybackHandle? monitorHandle = hasTrimFadeCuts
-                ? _monitorEngine?.Play(soundToPlay, volume, segments, fadeInS, fadeOutS)
+                ? _monitorEngine?.Play(soundToPlay, volume, segments, fadeInS, fadeOutS, loop: loop)
                 : _monitorEngine?.Play(soundToPlay, volume);
 
             var monitorDevice = MonitorComboBox.SelectedItem as AudioDevice;
@@ -3726,7 +3760,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
             PlaybackHandle? virtualHandle = sameDevice ? null
                 : hasTrimFadeCuts
-                    ? _virtualEngine?.Play(soundToPlay, volume, segments, fadeInS, fadeOutS)
+                    ? _virtualEngine?.Play(soundToPlay, volume, segments, fadeInS, fadeOutS, loop: loop)
                     : _virtualEngine?.Play(soundToPlay, volume);
 
             
@@ -3924,7 +3958,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private void CreateMonitorEngine(int deviceNumber)
     {
         var (latency, buffers) = GetPresetParams();
-        try   { _monitorEngine = new AudioPlaybackEngine(deviceNumber, latency, buffers); }
+        try
+        {
+            _monitorEngine = new AudioPlaybackEngine(_createOutput(deviceNumber, latency, buffers));
+            _monitorEngine.OutputFailed += QueueDeviceRefresh;
+            ApplyMasterVolumes();
+        }
         catch (Exception ex)
         {
             _monitorEngine  = null;
@@ -3936,7 +3975,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private void CreateVirtualEngine(int deviceNumber)
     {
         var (latency, buffers) = GetPresetParams();
-        try   { _virtualEngine = new AudioPlaybackEngine(deviceNumber, latency, buffers); }
+        try
+        {
+            _virtualEngine = new AudioPlaybackEngine(_createOutput(deviceNumber, latency, buffers));
+            _virtualEngine.OutputFailed += QueueDeviceRefresh;
+            ApplyMasterVolumes();
+        }
         catch (Exception ex)
         {
             _virtualEngine  = null;
@@ -4151,20 +4195,28 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         SaveSettings();
     }
 
-    private void StartMicPassthrough()
+    // keepEnabled leaves the switch on after a failure, so the microphone comes back
+    // together with its device. Returns true when the microphone is active.
+    private bool StartMicPassthrough(bool keepEnabled = false)
     {
         if (_virtualEngine is null)
         {
+            var selected = (VirtualComboBox.SelectedItem as AudioDevice)?.Name;
+            if (!string.IsNullOrEmpty(_settings.VirtualDeviceName) && _settings.VirtualDeviceName != selected)
+            {
+                StatusText.Text = $"{_settings.VirtualDeviceName} is not connected — the microphone starts when it returns.";
+                return false;
+            }
             StatusText.Text = "Virtual Output is None — select a virtual device (e.g. CABLE Input) before enabling mic passthrough.";
             MicPassthroughCheckBox.IsChecked = false;
-            return;
+            return false;
         }
 
         if (MicComboBox.SelectedItem is not MicDevice mic)
         {
             StatusText.Text = "No microphone selected.";
-            MicPassthroughCheckBox.IsChecked = false;
-            return;
+            if (!keepEnabled) MicPassthroughCheckBox.IsChecked = false;
+            return false;
         }
 
         StopMicPassthrough();
@@ -4174,13 +4226,16 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _micPassthrough = new MicPassthrough(_virtualEngine);
             _micPassthrough.SetVolume((float)(MicVolumeSlider.Value / 100.0));
             _micPassthrough.Start(mic.Number);
+            _activeMicName  = mic.Name;
             StatusText.Text = $"Mic active: {mic.Name} → Virtual Output";
+            return true;
         }
         catch (Exception ex)
         {
             _micPassthrough = null;
             StatusText.Text = $"Mic error: {ex.Message}";
-            MicPassthroughCheckBox.IsChecked = false;
+            if (!keepEnabled) MicPassthroughCheckBox.IsChecked = false;
+            return false;
         }
     }
 
@@ -4204,11 +4259,19 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             Title           = "Export Sound Library Backup",
             Filter          = "SoundPad Backup (*.zip)|*.zip",
-            FileName        = $"SoundPad-Backup-{DateTime.Now:yyyy-MM-dd}.zip",
+            FileName        = "SoundPad-Backup.zip",
             DefaultExt      = ".zip",
             AddExtension    = true,
             OverwritePrompt = true
         };
+
+        // Offer the previous backup again, so it is replaced instead of piling up.
+        if (!string.IsNullOrEmpty(_settings.LastBackupPath)
+            && Directory.Exists(Path.GetDirectoryName(_settings.LastBackupPath)))
+        {
+            dialog.InitialDirectory = Path.GetDirectoryName(_settings.LastBackupPath);
+            dialog.FileName         = Path.GetFileName(_settings.LastBackupPath);
+        }
 
         if (dialog.ShowDialog() != true) return;
 
@@ -4216,6 +4279,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         try
         {
             LibraryBackupService.Export(_decks, dialog.FileName);
+            _settings.LastBackupPath = dialog.FileName;
+            SaveSettings();
             StatusText.Text = $"Backup exported: {Path.GetFileName(dialog.FileName)}";
         }
         catch (Exception ex)
@@ -4659,6 +4724,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _settings.MiniAlwaysOnTop = _miniWindow.Topmost;
         }
         SaveSettings();
+        _volumeSaveTimer?.Stop();
+        StopDeviceWatcher();
+        CancelAllPendingPlays();
 
         _downloadCts?.Cancel();
         _downloadCts?.Dispose();

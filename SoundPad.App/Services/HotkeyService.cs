@@ -110,7 +110,11 @@ public class HotkeyService
         {
             if (item.Hotkey is null) continue;
             int id = nextId++;
-            bool ok = _manager.Register(id, item.Hotkey.Modifiers, item.Hotkey.Key);
+            // Key repeat would otherwise switch a looping or toggled sound on and off while held.
+            uint modifiers = item.PlayMode == PlayMode.Once
+                ? item.Hotkey.Modifiers
+                : item.Hotkey.Modifiers | 0x4000;
+            bool ok = _manager.Register(id, modifiers, item.Hotkey.Key);
             if (ok)
                 _idToSoundId[id] = item.Id;
             else

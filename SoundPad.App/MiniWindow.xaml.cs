@@ -183,12 +183,13 @@ public partial class MiniWindow : Window
             playingDot.Visibility = active ? Visibility.Visible : Visibility.Hidden;
         };
 
+        card.MouseLeftButtonDown += (_, _) =>
+        {
+            if (capturedItem.PlayMode == PlayMode.Hold) _owner.TriggerSound(capturedItem);
+        };
         card.MouseLeftButtonUp += (_, _) =>
         {
-            if (_owner.InterruptPreviousSounds && _owner.IsActivePlayback(capturedItem.Id))
-                _owner.StopSoundById(capturedItem.Id);
-            else
-                _owner.PlayLibraryItem(capturedItem);
+            if (capturedItem.PlayMode != PlayMode.Hold) _owner.TriggerSound(capturedItem);
         };
 
         return card;

@@ -20,6 +20,9 @@ Play sounds to any output device, route them through Discord via VB-CABLE, and a
 - **Drag-and-drop import** — drag audio files directly onto the Sound Library panel to add them instantly
 - **Library backup** — export your entire sound library (sounds + metadata) to a ZIP, and import it on another machine
 - **Dual output** — Monitor Output (hear it yourself) and Virtual Output (send to Discord/VB-CABLE) run simultaneously
+- **Play modes** — set each sound to play once, loop until stopped, play while held, or stop when pressed again; works with hotkeys, rows, pads, and Mini Mode
+- **Master volumes** — separate volumes for what you hear and what others hear
+- **Automatic device reconnect** — when headphones or a virtual cable are unplugged, SoundPad falls back safely and switches back when they return
 - **Active sound controls** — each playing sound shows a live Stop button on its row; the row highlights while active
 - **Playback mode** — choose between **Mix** (all sounds play simultaneously) or **Interrupt** (each new sound stops the previous one)
 - **Global hotkeys** — assign Ctrl+Alt+1…N (or any combo) to sounds; they fire even when the app is minimised or hidden
@@ -41,7 +44,7 @@ Play sounds to any output device, route them through Discord via VB-CABLE, and a
 
 ## Installation
 
-1. Download **SoundPad-Setup-1.18.4.exe** from the Releases page.
+1. Download **SoundPad-Setup-1.19.0.exe** from the Releases page.
 2. Run the installer. No administrator password is needed — it installs per-user to  
    `%LocalAppData%\Programs\SoundPad`.
 3. Optionally tick **Create a Desktop shortcut** during setup.
@@ -464,6 +467,8 @@ Drag one or more audio files (MP3, WAV, OGG, FLAC, AAC) from File Explorer direc
 - `sounds.json` — flat list of all sounds across all decks (included for backward compatibility)
 - `Sounds/` — all audio files
 
+The next export suggests the same file, so your backup is replaced instead of piling up. The previous backup is only replaced after the new one is complete. SoundPad never makes backups by itself.
+
 **Import**: Settings tab → **Import Backup** → select a `.zip` file.
 
 - **New format (ZIP contains `decks.json`)** — decks are merged into your library by name. Sounds already in any deck (matched by ID) are skipped. New decks are created automatically. Hotkeys that conflict within the destination deck are cleared.
@@ -718,6 +723,38 @@ Right-click any sound row (List View) or pad card (Grid View) for quick actions:
 
 ---
 
+## Play modes
+
+Right-click a sound → **Play Mode**, or choose it under **Edit → Play mode**. The mode applies to hotkeys, list rows, pads, and Mini Mode.
+
+| Mode | Behaviour |
+|---|---|
+| **Play once** (default) | Plays to the end; pressing again follows the global Playback Mode |
+| **Loop until stopped** | Repeats, including its fades, until you press it again or use Stop All |
+| **Hold to play** | Plays while the hotkey or mouse button is held and stops on release |
+| **Press again to stop** | Plays once; pressing again stops it early |
+
+Play modes are saved per sound and included in duplicates and backups.
+
+---
+
+## Master volumes and device changes
+
+**Settings tab → Audio Routing** has a volume for each output:
+
+- **What you hear** — all sounds and previews on the Monitor Output.
+- **What others hear** — all sounds on the Virtual Output. The microphone keeps its own volume.
+
+If a device is unplugged while SoundPad is running:
+
+- **Monitor Output** moves to the default output, and playing sounds continue there.
+- **Virtual Output** turns off. It never falls back to your speakers, because that could play your microphone out loud.
+- **Microphone** passthrough stops. SoundPad does not switch to a different microphone by itself.
+
+SoundPad switches back to your chosen devices when they return. Windows notifies it about device changes, so nothing runs in the background to check for them. Instant Replay capture devices are not reconnected automatically.
+
+---
+
 ## Active sound controls
 
 While a sound is playing, its row highlights with an accent-coloured background and the Play button becomes a **Stop** button. Click it to stop that sound individually without affecting anything else playing.
@@ -775,7 +812,8 @@ When an update is detected, a panel shows the version number, release title, and
 - The installer (`SoundPad-Setup-*.exe`) is downloaded from the official GitHub release asset, streamed in chunks with a live progress bar.
 - The download is saved to `%TEMP%\SoundPad\Updates\` — never to the application directory or next to the running executable.
 - You can cancel the download at any time with the **Cancel** button.
-- After a successful download, SoundPad asks: **"Install now?"** You must confirm before anything happens.
+- The download must match the SHA256 checksum published with the release. If it does not match, or the release has no checksum, the file is deleted and never run.
+- After a verified download, SoundPad asks: **"Install now?"** You must confirm before anything happens.
 - If you click **Yes**, SoundPad launches the installer and closes itself. The installer runs normally and may trigger a Windows SmartScreen prompt (per-user install, no UAC required).
 - If you click **No**, the download is kept and you can start again without re-downloading.
 - If the installer cannot be launched, SoundPad stays open, shows an error with the file path, and keeps the **Open Release Page** button available.

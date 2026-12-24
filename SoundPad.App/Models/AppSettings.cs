@@ -22,6 +22,13 @@ public class AppSettings
     public bool MicPassthroughEnabled { get; set; } = false;
     public int  MicVolume             { get; set; } = 80;
 
+    // Master volume of all sounds: what you hear, and what Discord or the game hears.
+    public int MonitorVolume { get; set; } = 100;
+    public int VirtualVolume { get; set; } = 100;
+
+    // Offered again on the next export, so one backup file is replaced instead of piling up.
+    public string? LastBackupPath { get; set; }
+
     
     
     

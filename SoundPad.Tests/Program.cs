@@ -28,6 +28,7 @@ Equal(RecordingSamples.Peaks([-.2f, .8f, -.9f, .1f], 2), [.8f, .9f], "Waveform p
 MemoryChecks.Run(Check);
 CreativeEffectChecks.Run(Check);
 EditorSpeedChecks.Run(Check);
+SafetyChecks.Run(Check);
 var manager = new FakeHotkeyManager();
 var hotkeys = new HotkeyService(manager);
 HotkeyBinding Binding(uint key) => new() { Modifiers = 6, Key = key, DisplayText = $"Ctrl+Alt+{key}" };

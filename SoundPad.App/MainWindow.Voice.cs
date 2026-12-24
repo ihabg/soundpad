@@ -114,7 +114,7 @@ public partial class MainWindow
         int key = _settings.PushToTalkEnabled ? _settings.PushToTalkKey : 0;
         if (key == 0 && _pushToTalk is null) return;
         bool talking = _activePlaybacks.Values.Any(list => list.Any(p =>
-            p.VirtualHandle is { IsFinished: false } handle && !handle.SourceProvider.Paused));
+            p.VirtualHandle?.SourceProvider.IsAudible == true));
         (_pushToTalk ??= _createPushToTalk()).Update(talking, key);
     }
 

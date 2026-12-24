@@ -50,7 +50,7 @@ Play sounds to any output device, route them through Discord via VB-CABLE, and a
 
 ## Installation
 
-1. Download **SoundPad-Setup-1.20.0.exe** from the Releases page.
+1. Download **SoundPad-Setup-1.20.1.exe** from the Releases page.
 2. Run the installer. No administrator password is needed — it installs per-user to  
    `%LocalAppData%\Programs\SoundPad`.
 3. Optionally tick **Create a Desktop shortcut** during setup.
@@ -765,7 +765,7 @@ SoundPad switches back to your chosen devices when they return. Windows notifies
 
 **Settings tab → Voice**
 
-- **Auto push-to-talk** holds your talk key while a sound plays on the Virtual Output, and releases it shortly after the last sound ends. Choose the key with **Set talk key**; side mouse buttons work too. Ctrl, Alt, Shift, and Win are not offered because they would interfere with SoundPad's shortcuts.
+- **Auto push-to-talk** holds your talk key while a sound plays on the Virtual Output, and releases it shortly after you stop hearing the last sound. Silence at the end of a file does not hold the key. Choose the key with **Set talk key**; side mouse buttons work too. Ctrl, Alt, Shift, and Win are not offered because they would interfere with SoundPad's shortcuts.
   - The key press is simulated. Some games' anti-cheat may not allow that, so check your game's rules before using it.
   - The active window also receives the key, so a letter key can type one character in a chat box. A side mouse button or an unused key such as F13 avoids this.
   - Windows does not pass simulated keys to games running as administrator unless SoundPad also runs as administrator.

@@ -49,6 +49,36 @@ public class CachedSoundSampleProvider : ISampleProvider
         }
     }
 
+    // About -46 dB: quieter than this at the end of a sound is treated as silence.
+    private const float AudibleLevel = 0.005f;
+    private int _audibleLength = -1;
+
+    // Length without the silence at the end. Searched from the end once, when first needed.
+    internal int AudibleLength => _audibleLength >= 0 ? _audibleLength : _audibleLength = FindAudibleLength();
+
+    private int FindAudibleLength()
+    {
+        IReadOnlyList<(int S, int E)> segments = _segments ?? [(_startSample, _endSample)];
+        var block = new float[9600];
+        int remaining = Length;
+        for (int i = segments.Count - 1; i >= 0; i--)
+        {
+            for (int end = segments[i].E; end > segments[i].S;)
+            {
+                int count = Math.Min(block.Length, end - segments[i].S);
+                _sound.CopySamples(end - count, block, 0, count);
+                for (int sample = count - 1; sample >= 0; sample--)
+                    if (Math.Abs(block[sample]) > AudibleLevel) return remaining - (count - 1 - sample);
+                remaining -= count;
+                end -= count;
+            }
+        }
+        return 0;
+    }
+
+    // Whether there is still something to hear from the current position on.
+    internal bool IsAudible => !IsFinished && !Paused && AudibleLength > 0 && (Loop || Position < AudibleLength);
+
     // Applied by the audio thread at its next read, so it never changes a block halfway.
     internal void Seek(int sample)
         => Volatile.Write(ref _seekTo, Math.Clamp(sample, 0, Math.Max(0, Length - 2)) & ~1);

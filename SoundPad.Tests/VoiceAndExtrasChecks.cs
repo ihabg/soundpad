@@ -94,9 +94,37 @@ internal static class VoiceAndExtrasChecks
         talk.Update(false, 86);
         Pump(() => !talk.IsHolding);
         check(sent[^1] == (86, false), "The talk key is released after the last sound");
+        Thread.Sleep(200); // the release has been confirmed
         sent.Clear(); down.Add(86);
         talk.Update(true, 86); talk.Update(false, 86); talk.Release();
         check(sent.Count == 0, "A talk key you are holding yourself is never released for you");
+        // The window is frozen here: nothing runs on this thread while it sleeps.
+        sent.Clear(); down.Clear();
+        talk.Update(true, 86); talk.Update(false, 86); Thread.Sleep(600);
+        check(sent.SequenceEqual([(86, true), (86, false)]), "A busy window does not delay releasing the talk key");
+        sent.Clear(); talk.Update(true, 86); Thread.Sleep(1900);
+        check(sent.SequenceEqual([(86, true), (86, false)]), "The talk key is released if playback stops reporting");
+        Thread.Sleep(200);
+        sent.Clear(); down.Clear(); talk.Update(true, 86); down.Add(0x10); down.Add(9);
+        talk.Update(false, 86); talk.ReleaseAfterShortcut(86, 9);
+        check(sent.SequenceEqual([(86, true), (86, false)]), "The Stop All shortcut releases the talk key at once");
+        Thread.Sleep(400);
+        check(sent.Count == 2, "The release is not repeated while the shortcut is held");
+        down.Remove(0x10); down.Remove(9); Thread.Sleep(600);
+        check(sent.SequenceEqual([(86, true), (86, false), (86, false)]), "The release is repeated after the shortcut is let go");
+        sent.Clear(); talk.ReleaseAfterShortcut(86, 9); Thread.Sleep(600);
+        check(sent.SequenceEqual([(86, false)]), "Closing an overlay with the shortcut sends the release again");
+        sent.Clear(); down.Add(86); talk.ReleaseAfterShortcut(86, 9); Thread.Sleep(600);
+        check(sent.Count == 0, "The Stop All shortcut never releases a talk key you are holding");
+        down.Clear(); talk.ReleaseAfterShortcut(86, 9); talk.Update(true, 86); Thread.Sleep(600);
+        check(sent.SequenceEqual([(86, true)]), "A sound started right after Stop All keeps the talk key down");
+        talk.Release(); Thread.Sleep(200);
+        int lost = 2; var state = false; int ups = 0;
+        using (var unreliable = new PushToTalkService((_, pressed) => { if (pressed) state = true; else { ups++; if (lost-- <= 0) state = false; } }, _ => state))
+        {
+            unreliable.Update(true, 86); unreliable.Release(); Thread.Sleep(500);
+            check(!state && ups == 3, "A release that did not arrive is sent again");
+        }
         down.Clear(); talk.Update(true, 86); talk.Dispose();
         check(sent[^1] == (86, false), "Closing SoundPad releases the talk key");
     }
@@ -218,7 +246,18 @@ internal static class VoiceAndExtrasChecks
             window.ApplyDeviceChange([new AudioDevice(-1, "Default Output Device")], []);
             Pump(() => keys.Count == 4);
             check(keys.SequenceEqual([true, false, true, false]), "Losing the virtual output releases the talk key");
-            window.StopAllSounds(); settings.PushToTalkEnabled = false;
+            window.StopAllSounds();
+            window.ApplyDeviceChange([new AudioDevice(-1, "Default Output Device"), new AudioDevice(1, "CABLE Input")], []);
+            var tail = new SoundItem { DisplayName = "Silent ending" };
+            deck.Sounds.Add(tail); cache[tail.Id] = new CachedSound([.. Tone(.5, .5), .. new float[96_000 * 3]]);
+            keys.Clear();
+            window.PlayLibraryItem(tail);
+            opened[^1].Read(40_000); Tick(); Thread.Sleep(400);
+            check(keys.SequenceEqual([true]), "The talk key stays down while the sound can be heard");
+            opened[^1].Read(20_000); Tick();
+            Pump(() => keys.Count == 2);
+            check(keys.SequenceEqual([true, false]) && Active(tail), "Silence at the end of a sound does not hold the talk key");
+            window.StopAllSounds(); deck.Sounds.Remove(tail); settings.PushToTalkEnabled = false;
 
             // Even loudness
             float before = Peak(loud);

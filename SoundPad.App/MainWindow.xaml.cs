@@ -888,7 +888,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             TriggerSound(item, (int)(item.Hotkey?.Key ?? 0));
     }
 
-    private void OnStopAllHotkeyTriggered() => StopAllSounds();
+    private void OnStopAllHotkeyTriggered()
+    {
+        StopAllSounds();
+        if (_settings.PushToTalkEnabled)
+            _pushToTalk?.ReleaseAfterShortcut(_settings.PushToTalkKey, (int)(_settings.StopAllHotkey?.Key ?? 0));
+    }
 
     
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)

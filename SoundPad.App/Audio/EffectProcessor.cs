@@ -79,11 +79,13 @@ public static class EffectProcessor
         }
 
         
-        foreach (var effect in AudioEffectCatalog.Definitions)
+        var values = AudioEffectCatalog.Sanitize(effects);
+        foreach (var effect in AudioEffectCatalog.Definitions.Where(e => e.SettingOf is null))
         {
-            double value = effect.Sanitize(effects.GetValueOrDefault(effect.Id, effect.DefaultValue));
+            double value = values[effect.Id];
             if (Math.Abs(value - effect.DefaultValue) > .001)
-                flat = effect.Process(flat, rawSound.WaveFormat, value);
+                flat = effect.ProcessWithSettings?.Invoke(flat, rawSound.WaveFormat, values)
+                    ?? effect.Process(flat, rawSound.WaveFormat, value);
         }
 
         return flat;

@@ -44,7 +44,8 @@ public sealed class AudioEffectsPanel : UserControl
         root.Children.Add(_effectSelector);
         foreach (var effect in AudioEffectCatalog.Definitions)
         {
-            var section = new StackPanel { Visibility = effect.IsPlaybackControl ? Visibility.Visible : Visibility.Collapsed };
+            var section = effect.SettingOf is not null ? (StackPanel)_sections[effect.SettingOf]
+                : new StackPanel { Visibility = effect.IsPlaybackControl ? Visibility.Visible : Visibility.Collapsed };
             if (effect.IsPlaybackControl)
             {
                 section.Margin = new Thickness(0, 0, 0, 16);
@@ -57,6 +58,8 @@ public sealed class AudioEffectsPanel : UserControl
                 playbackHeader.Children.Add(playbackTitle); section.Children.Add(playbackHeader);
                 layout.Children.Add(section);
             }
+            else if (effect.SettingOf is not null)
+                section.Children.Add(new TextBlock { Text = effect.Name, FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
             else
             {
                 _sections[effect.Id] = section;
@@ -152,7 +155,7 @@ public sealed class AudioEffectsPanel : UserControl
 
     private void RefreshSummary()
     {
-        var active = AudioEffectCatalog.Definitions.Where(effect => !effect.IsPlaybackControl && Math.Abs(_values.GetValueOrDefault(effect.Id, effect.DefaultValue) - effect.DefaultValue) > .001)
+        var active = AudioEffectCatalog.Definitions.Where(effect => !effect.IsPlaybackControl && effect.SettingOf is null && Math.Abs(_values.GetValueOrDefault(effect.Id, effect.DefaultValue) - effect.DefaultValue) > .001)
             .Select(effect => effect.IsToggle ? effect.Name : $"{effect.Name} {Format(effect, _values[effect.Id])}").ToList();
         _activeSummary.Text = active.Count == 0 ? "No effects enabled" : "Active: " + string.Join(" · ", active);
         foreach (ComboBoxItem item in _effectSelector.Items)

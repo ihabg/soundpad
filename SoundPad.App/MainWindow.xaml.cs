@@ -3219,8 +3219,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
         if (usedElsewhere)
             return "Audio file kept — also used by another sound.";
-        if (_soundEditor?.UsesSourceFile(fullPath) == true)
-            return "Audio file kept — used by your editor draft.";
+        if (_soundEditor?.UsesSourceFile(fullPath) == true || SoundEditorProjectService.UsesSourceFile(fullPath))
+            return "Audio file kept — used by a mix in the Sound Editor.";
 
         if (!File.Exists(fullPath))
             return "Audio file was already missing.";

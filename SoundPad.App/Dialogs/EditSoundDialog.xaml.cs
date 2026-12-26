@@ -97,8 +97,14 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
     private int  _reorderInsertBefore = 0;
 
     
-    private readonly Stack<List<AudioSegment>> _undoStack = new();
-    private readonly Stack<List<AudioSegment>> _redoStack = new();
+    private sealed record EditState(List<AudioSegment> Segments, Dictionary<string, double> Effects,
+        double Volume, string FadeIn, string FadeOut);
+    private readonly Stack<EditState> _undoStack = new();
+    private readonly Stack<EditState> _redoStack = new();
+    private string?  _undoKind; // Quick changes of the same kind, such as dragging a slider, are one undo step.
+    private DateTime _undoTime;
+    private bool     _restoringState;
+    private string   _lastFadeIn = "", _lastFadeOut = "";
 
     
     private AudioSegment? _copiedSegment;
@@ -188,7 +194,12 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
         int pct = (int)Math.Round(item.Volume * 100);
         VolumeSlider.Value = pct;
         VolumePctText.Text = $"{pct}%";
-        VolumeSlider.ValueChanged += (_, e) => VolumePctText.Text = $"{(int)e.NewValue}%";
+        VolumeSlider.ValueChanged += (_, e) =>
+        {
+            VolumePctText.Text = $"{(int)e.NewValue}%";
+            if (!_restoringState) PushUndo(CaptureState() with { Volume = e.OldValue }, "volume");
+        };
+        EffectsPanel.GestureCompleted += (_, _) => _undoKind = null;
 
         
         
@@ -203,6 +214,7 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
         if (item.FadeOutSeconds.HasValue)
             FadeOutBox.Text   = item.FadeOutSeconds.Value.ToString("G", CultureInfo.InvariantCulture);
         _syncingFields = false;
+        (_lastFadeIn, _lastFadeOut) = (FadeInBox.Text, FadeOutBox.Text);
 
         TrimStartBox.TextChanged += TrimField_TextChanged;
         TrimEndBox.TextChanged   += TrimField_TextChanged;
@@ -522,6 +534,8 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
     private void TrimField_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (_syncingFields) return;
+        PushUndo(CaptureState() with { FadeIn = _lastFadeIn, FadeOut = _lastFadeOut }, "fields");
+        (_lastFadeIn, _lastFadeOut) = (FadeInBox.Text, FadeOutBox.Text);
 
         double newStart = ParseField(TrimStartBox.Text) ?? 0;
         double newEnd   = ParseField(TrimEndBox.Text)   ?? _duration;
@@ -966,40 +980,52 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
 
     
 
-    private void PushUndo()
+    private EditState CaptureState()
+        => new(_segments.ToList(), EffectsPanel.Values, VolumeSlider.Value, FadeInBox.Text, FadeOutBox.Text);
+
+    private void PushUndo(EditState? before = null, string? kind = null)
     {
-        _undoStack.Push(_segments.ToList()); 
+        bool sameStep = kind is not null && kind == _undoKind
+            && (EffectsPanel.IsInGesture || (DateTime.Now - _undoTime).TotalSeconds < 1);
+        _undoKind = kind;
+        _undoTime = DateTime.Now;
+        if (sameStep) return;
+        _undoStack.Push(before ?? CaptureState());
         _redoStack.Clear();
         UpdateUndoButton();
         UpdateRedoButton();
     }
 
-    private void Undo()
-    {
-        if (_undoStack.Count == 0) return;
-        _redoStack.Push(_segments.ToList());
-        var snapshot = _undoStack.Pop();
-        _segments.Clear();
-        _segments.AddRange(snapshot);
-        _selectedSegmentIndex = _selectedSegmentIndex >= _segments.Count ? -1 : _selectedSegmentIndex;
-        SyncTrimFromSegments();
-        _playheadVisualSec = Math.Clamp(_playheadVisualSec, 0, ComputeEditedDuration());
-        UpdateSelectionUI();
-        UpdateUndoButton();
-        UpdateRedoButton();
-        RedrawCanvas();
-    }
+    private void Undo() => Step(_undoStack, _redoStack);
+    private void Redo() => Step(_redoStack, _undoStack);
 
-    private void Redo()
+    private void Step(Stack<EditState> from, Stack<EditState> to)
     {
-        if (_redoStack.Count == 0) return;
-        _undoStack.Push(_segments.ToList());
-        var snapshot = _redoStack.Pop();
-        _segments.Clear();
-        _segments.AddRange(snapshot);
-        _selectedSegmentIndex = Math.Clamp(_selectedSegmentIndex, -1, _segments.Count - 1);
+        if (from.Count == 0) return;
+        to.Push(CaptureState());
+        var state = from.Pop();
+        _undoKind = null;
+
+        // The preview was made with the old settings.
+        StopPreview();
+        _restoringState = _syncingFields = true;
+        try
+        {
+            _segments.Clear();
+            _segments.AddRange(state.Segments);
+            EffectsPanel.SetValues(state.Effects);
+            VolumeSlider.Value = state.Volume;
+            FadeInBox.Text  = _lastFadeIn  = state.FadeIn;
+            FadeOutBox.Text = _lastFadeOut = state.FadeOut;
+            _vFadeIn  = ParseField(state.FadeIn)  ?? 0;
+            _vFadeOut = ParseField(state.FadeOut) ?? 0;
+        }
+        finally { _restoringState = _syncingFields = false; }
+
+        if (_selectedSegmentIndex >= _segments.Count) _selectedSegmentIndex = -1;
         SyncTrimFromSegments();
         _playheadVisualSec = Math.Clamp(_playheadVisualSec, 0, ComputeEditedDuration());
+        UpdateDurationLabel();
         UpdateSelectionUI();
         UpdateUndoButton();
         UpdateRedoButton();
@@ -1607,6 +1633,8 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
         StopPreview();
         var previous = EffectsPanel.Values;
         previous[e.Id] = e.OldValue;
+        bool isToggle = AudioEffectCatalog.Definitions.First(d => d.Id == e.Id).IsToggle;
+        PushUndo(CaptureState() with { Effects = previous }, EffectsPanel.IsInGesture ? "effects" : isToggle ? null : "effect " + e.Id);
         double oldDuration = AudioEffectCatalog.BodyDuration(1, previous);
         double newDuration = AudioEffectCatalog.BodyDuration(1, EffectsPanel.Values);
         _playheadVisualSec *= newDuration / Math.Max(.0001, oldDuration);

@@ -8,6 +8,38 @@ internal static class SoundEditorProjectService
 {
     internal static string DraftPath => Path.Combine(AppPaths.AppDataDir, "Editor", "draft.json");
 
+    internal static string ProjectsDirectory(string draftPath) => Path.Combine(Path.GetDirectoryName(draftPath)!, "Projects");
+
+    internal static List<FileInfo> List(string directory) => Directory.Exists(directory)
+        ? new DirectoryInfo(directory).GetFiles("*.json").OrderByDescending(f => f.LastWriteTimeUtc).ToList() : [];
+
+    internal static string FileNameFor(string projectName)
+    {
+        string name = string.Concat(projectName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim(' ', '.');
+        if (name.Length > 80) name = name[..80].TrimEnd(' ', '.');
+        // Windows reserves some names, for example "con", whatever the extension is.
+        if (name.Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(name, @"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            name = "_" + name;
+        return name + ".json";
+    }
+
+    // Whether the draft or a saved project needs this audio file.
+    internal static bool UsesSourceFile(string audioPath, string? draftPath = null)
+    {
+        draftPath ??= DraftPath;
+        string full = Path.GetFullPath(audioPath);
+        foreach (string path in List(ProjectsDirectory(draftPath)).Select(f => f.FullName).Prepend(draftPath))
+        {
+            try
+            {
+                if (Load(path)?.Sources.Any(s => string.Equals(Path.GetFullPath(s.FilePath), full, StringComparison.OrdinalIgnoreCase)) == true)
+                    return true;
+            }
+            catch (Exception ex) { AppLogger.Error("SoundEditor", $"Could not read {Path.GetFileName(path)}", ex); }
+        }
+        return false;
+    }
+
     internal static SoundEditorProject? Load(string? path = null)
     {
         path ??= DraftPath;

@@ -9,7 +9,9 @@ public sealed record AudioEffectDefinition(string Id, string Name, double Defaul
     Func<double, double, double>? OutputDuration = null,
     bool IsPlaybackControl = false,
     string? ValueFormat = null,
-    bool AddsTail = false)
+    bool AddsTail = false,
+    string? SettingOf = null,  // An extra control of another effect. It changes nothing on its own.
+    Func<float[], WaveFormat, IReadOnlyDictionary<string, double>, float[]>? ProcessWithSettings = null)
 {
     public double Sanitize(double value) => double.IsFinite(value) ? Math.Clamp(value, Minimum, Maximum) : DefaultValue;
 }
@@ -43,7 +45,14 @@ public static class AudioEffectCatalog
         new AudioEffectDefinition("reverb", "Reverb", 0, 0, 100, false,
             "Add room ambience with a 1.5-second decay tail. 0% is off.",
             CreativeEffects.Reverb, (duration, value) => value > .001 ? duration + CreativeEffects.ReverbTailSeconds : duration,
-            ValueFormat: "0'%'", AddsTail: true)
+            ValueFormat: "0'%'", AddsTail: true),
+        new AudioEffectDefinition("surround", "8D", 0, 0, 100, false,
+            "Moves the sound in circles around your head. Use headphones, and add Reverb for a bigger space. 0% is off.",
+            (samples, _, _) => samples, ValueFormat: "0'%'",
+            ProcessWithSettings: (samples, format, values) => CreativeEffects.Surround(samples, format, values["surround"], values["surroundTurn"])),
+        new AudioEffectDefinition("surroundTurn", "Time per turn", 8, 2, 20, false,
+            "How long one full circle takes. Lower is faster.",
+            (samples, _, _) => samples, ValueFormat: "0.0' s'", SettingOf: "surround")
     });
 
     public static Dictionary<string, double> FromItem(SoundItem item)
@@ -76,7 +85,7 @@ public static class AudioEffectCatalog
     }
 
     public static bool HasEffects(IReadOnlyDictionary<string, double> values)
-        => Definitions.Any(effect => Math.Abs(effect.Sanitize(values.GetValueOrDefault(effect.Id, effect.DefaultValue)) - effect.DefaultValue) > .001);
+        => Definitions.Any(effect => effect.SettingOf is null && Math.Abs(effect.Sanitize(values.GetValueOrDefault(effect.Id, effect.DefaultValue)) - effect.DefaultValue) > .001);
 
     public static double Speed(IReadOnlyDictionary<string, double> values)
         => Definitions.Single(e => e.Id == "speed").Sanitize(values.GetValueOrDefault("speed", 1));

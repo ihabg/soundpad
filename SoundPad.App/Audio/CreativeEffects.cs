@@ -143,6 +143,48 @@ internal static class CreativeEffects
         return samples;
     }
 
+    // Circles the sound around the listener, starting in front and moving right. Each ear gets its own
+    // level and a tiny delay, and the sound is duller and quieter behind the head and at the far ear.
+    internal static float[] Surround(float[] samples, WaveFormat format, double amount, double secondsPerTurn)
+    {
+        if (format.Channels != 2 || samples.Length < 2 || amount <= .001) return samples;
+        float strength = (float)(amount / 100);
+        double maxDelay = .0006 * format.SampleRate * strength;
+        double step = 2 * Math.PI / (secondsPerTurn * format.SampleRate);
+        float smoothing = (float)(1 - Math.Exp(-2 * Math.PI * 2500 / format.SampleRate));
+        var output = new float[samples.Length];
+        int frames = samples.Length / 2;
+        for (int ear = 0; ear < 2; ear++)
+        {
+            float dull = 0;
+            // Less of the original stereo is kept as the effect gets stronger, so the whole sound moves as one.
+            float At(int frame)
+            {
+                if (frame < 0) return 0;
+                float middle = (samples[frame * 2] + samples[frame * 2 + 1]) * .5f;
+                return samples[frame * 2 + ear] * (1 - strength) + middle * strength;
+            }
+            for (int frame = 0; frame < frames; frame++)
+            {
+                var (right, front) = Math.SinCos(frame * step);
+                double away = ear == 0 ? right : -right; // 1 when the sound is at the other ear.
+                double delay = (1 + away) / 2 * maxDelay;
+                int whole = (int)delay;
+                float part = (float)(delay - whole);
+                float sample = At(frame - whole) * (1 - part) + At(frame - whole - 1) * part;
+
+                float behind = (float)(1 - front) / 2 * strength;
+                float shadow = Math.Min(1, behind * .5f + (float)Math.Max(0, away) * strength * .5f);
+                dull += smoothing * (sample - dull);
+                sample += (dull - sample) * shadow;
+                double level = Math.Sqrt(2) * Math.Cos((1 + away * .92 * strength) * Math.PI / 4);
+                output[frame * 2 + ear] = sample * (float)level * (1 - .2f * behind);
+            }
+        }
+        LimitPeak(output);
+        return output;
+    }
+
     private static void LimitPeak(float[] samples)
     {
         float peak = 1;

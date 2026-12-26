@@ -64,19 +64,11 @@ public partial class SoundEditorWorkspace
         {
             var draft = SoundEditorProjectService.Load(_draftPath);
             if (draft is null) return;
-            foreach (var item in draft.Sources)
-            {
-                int existing = _deckSounds.FindIndex(s => s.Id == item.Id);
-                if (existing < 0) _deckSounds.Add(item);
-                else _deckSounds[existing] = item;
-                if (_cachedSounds.ContainsKey(item.Id) || !File.Exists(item.FilePath)) continue;
-                try { _cachedSounds[item.Id] = new CachedSound(item.FilePath); }
-                catch (Exception ex) { AppLogger.Error("SoundEditor", "Could not restore a draft source", ex); }
-            }
-            _tracks.AddRange(draft.Tracks);
-            _pixelsPerSecond = double.IsFinite(draft.Zoom) ? Math.Clamp(draft.Zoom, MinPixelsPerSecond, MaxPixelsPerSecond) : 100;
-            _playheadSeconds = double.IsFinite(draft.PlayheadSeconds) ? Math.Clamp(draft.PlayheadSeconds, 0, 600) : 0;
-            MixNameBox.Text = draft.Name;
+            DecodeSources(draft.Sources.Where(NeedsDecoding).ToList());
+            ApplyProject(draft);
+            _projectFile = draft.ProjectFile;
+            RestoreSavedKey();
+
             StatusText.Text = "Restored your last mix. Drafts are saved locally as you edit.";
         }
         catch (Exception ex)
@@ -92,6 +84,39 @@ public partial class SoundEditorWorkspace
         finally { _restoringDraft = false; }
     }
 
+    private bool NeedsDecoding(SoundItem item) => !_cachedSounds.ContainsKey(item.Id) && File.Exists(item.FilePath);
+
+    private void DecodeSources(List<SoundItem> items)
+    {
+        foreach (var (id, sound) in Decode(items)) _cachedSounds[id] = sound;
+    }
+
+    private static List<(Guid Id, CachedSound Sound)> Decode(List<SoundItem> items)
+    {
+        var sounds = new List<(Guid, CachedSound)>();
+        foreach (var item in items)
+        {
+            try { sounds.Add((item.Id, new CachedSound(item.FilePath))); }
+            catch (Exception ex) { AppLogger.Error("SoundEditor", "Could not restore a source sound", ex); }
+        }
+        return sounds;
+    }
+
+    private void ApplyProject(SoundEditorProject project)
+    {
+        foreach (var item in project.Sources)
+        {
+            int existing = _deckSounds.FindIndex(s => s.Id == item.Id);
+            if (existing < 0) _deckSounds.Add(item);
+            else _deckSounds[existing] = item;
+        }
+        _tracks.Clear();
+        _tracks.AddRange(project.Tracks);
+        _pixelsPerSecond = double.IsFinite(project.Zoom) ? Math.Clamp(project.Zoom, MinPixelsPerSecond, MaxPixelsPerSecond) : 100;
+        _playheadSeconds = double.IsFinite(project.PlayheadSeconds) ? Math.Clamp(project.PlayheadSeconds, 0, 600) : 0;
+        MixNameBox.Text = project.Name;
+    }
+
     private void ScheduleDraft()
     {
         if (_restoringDraft || _disposed || _draftTimer is null) return;
@@ -105,12 +130,9 @@ public partial class SoundEditorWorkspace
         if (_restoringDraft) return;
         try
         {
-            SoundEditorProjectService.Save(new SoundEditorProject
-            {
-                Name = MixNameBox.Text,
-                Tracks = DeepCopyTracks(), Sources = BuildSoundItemMap().Values.ToList(),
-                Zoom = _pixelsPerSecond, PlayheadSeconds = _playheadSeconds
-            }, _draftPath);
+            var draft = CaptureProject();
+            draft.ProjectFile = _projectFile;
+            SoundEditorProjectService.Save(draft, _draftPath);
         }
         catch (Exception ex)
         {
@@ -128,8 +150,9 @@ public partial class SoundEditorWorkspace
         return false;
     }
 
+    // Until the last clip that can be heard, or the last clip if everything is muted.
     private double ContentDuration()
-        => _tracks.SelectMany(t => t.Clips).Select(c => c.StartOffsetSeconds + GetClipEffectiveDuration(c)).DefaultIfEmpty(0).Max();
+        => (_tracks.Any(t => t.Clips.Count > 0 && MixTrack.IsAudible(t, _tracks)) ? _tracks.Where(t => MixTrack.IsAudible(t, _tracks)) : _tracks).SelectMany(t => t.Clips).Select(c => c.StartOffsetSeconds + GetClipEffectiveDuration(c)).DefaultIfEmpty(0).Max();
 
     private void UpdateTransportTime()
     {
@@ -185,7 +208,7 @@ public partial class SoundEditorWorkspace
 
     private async void ExportWav_Click(object sender, RoutedEventArgs e)
     {
-        if (IsSaving || !HasClips() || !AllSourcesAvailable() || IsTooLong()) return;
+        if (IsSaving || !HasClips() || !AllSourcesAvailable() || IsTooLong() || !HasAudibleTrack()) return;
         var picker = new SaveFileDialog { Title = "Export your mix", Filter = "WAV audio|*.wav", FileName = "SoundPad Mix.wav", DefaultExt = ".wav" };
         if (picker.ShowDialog(Window.GetWindow(this)) != true) return;
         StopAll();
@@ -202,7 +225,7 @@ public partial class SoundEditorWorkspace
                 writer.WriteSamples(mix, 0, mix.Length);
                 return gain;
             });
-            StatusText.Text = "WAV exported. Your editable mix stays open." + LoudnessNote(gain);
+            StatusText.Text = "WAV exported. Your editable mix stays open." + SilentTracksNote() + LoudnessNote(gain);
         }
         catch (Exception ex) { StatusText.Text = $"Could not export mix: {ex.Message}"; }
         finally { _exporting = false; ExportWavButton.IsEnabled = true; SaveFinished?.Invoke(); }

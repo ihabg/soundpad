@@ -42,7 +42,7 @@ Play sounds to any output device, route them into Discord and games with the inc
 - **Settings persistence** — devices, volume, window position, and all hotkeys survive restarts
 - **Perceptual volume curve** — the volume slider feels natural (power-2 curve: 50 % UI = −12 dB)
 - **Pro Sound Editor** — CapCut-style block timeline; Select (A) and Cut (C) tools; cut splits a block without removing audio; remove blocks to ripple remaining audio together; drag block edges to trim; drag blocks to reorder; Undo (Ctrl+Z) and Redo (Ctrl+Y / Ctrl+Shift+Z); Copy (Ctrl+C) and Paste (Ctrl+V) blocks; time ruler above waveform; selected block info; Spacebar preview play/pause; zoom slider (1×–10×); draggable playhead arrow; snap cut to playhead; Fade In / Fade Out applied to the joined output; non-destructive — original files never modified; segments saved in decks.json and backups; Instant Replay clips use the same editor
-- **Audio Effects** — shared controls in Edit Sound and the Sound Editor: Reverse, Normalize, Pitch shift, Echo / delay, Reverb, Radio / telephone filter, and Distortion. Choose an effect from the dropdown; Speed (0.5–2×) stays separate with its own Reset. Editor effects are per clip, support Undo/Redo, and persist in drafts. Library effects persist in backups and apply to playback and exports.
+- **Audio Effects** — shared controls in Edit Sound and the Sound Editor: Reverse, Normalize, Pitch shift, Echo / delay, Reverb, Radio / telephone filter, Distortion, and 8D. Choose an effect from the dropdown; Speed (0.5–2×) stays separate with its own Reset. Editor effects are per clip, support Undo/Redo, and persist in drafts. Library effects persist in backups and apply to playback and exports.
 - **Category Manager** — create, rename, and delete custom sound categories; deleting a category with sounds prompts where to move them; chained operations resolve correctly
 - **Sound row context menu** — right-click any sound row or pad card: Edit, Favourite/Unfavourite, Duplicate (same audio file, same trim/fade/volume/effects, no hotkey), Color… (opens Color Picker dialog), Reveal in Folder, Remove
 
@@ -542,7 +542,7 @@ When **Snap cut to playhead** is checked (default: ON) and the Cut tool is activ
 
 ### Undo / Redo
 
-Every edit (cut, remove block, trim drag, paste, and reorder) can be undone or redone:
+Every edit (cut, remove block, trim drag, paste, reorder, volume, fades, and effects) can be undone or redone:
 
 - Click the **Undo** button in the editor toolbar, or press **Ctrl+Z**.
 - Click the **Redo** button in the editor toolbar, or press **Ctrl+Y** / **Ctrl+Shift+Z**.
@@ -608,12 +608,13 @@ Click **Edit** on a sound, or select a clip in the **Sound Editor** tab. The sha
 | **Reverb** | Room ambience with a 1.5-second decay tail. |
 | **Radio / telephone** | Blends in a speech-band filter. |
 | **Distortion** | Adds soft-clipped crunch and grit. |
+| **8D** | Moves the sound in circles around your head. Set the strength and the time per turn (2–20 seconds). Use headphones; add Reverb for a bigger space. Voice chat apps may turn your microphone into mono, which removes the movement for other people. |
 | **Playback Speed** | Adjusts speed from 0.5× (half speed) to 2.0× (double speed). Pitch shifts with speed — slower sounds lower, faster sounds higher (vinyl-style). |
 
 ### How effects work
 
 - Effects are **non-destructive** — the original audio file is never modified.
-- Effects are applied in order: extract block segments → reverse → normalize → speed → pitch shift → radio filter → distortion → echo → reverb.
+- Effects are applied in order: extract block segments → reverse → normalize → speed → pitch shift → radio filter → distortion → echo → reverb → 8D.
 - The result is cached after the first render; replaying a sound with effects is instant.
 - The cache is invalidated automatically when you edit and save the sound.
 - Effects **stack** with all other edits: trim, block segments, fade in/out, and per-sound volume all apply on top of the effects output.
@@ -643,7 +644,11 @@ Speed change uses a resampling approach: playing at 2× speed also raises pitch 
 
 Open the **Sound Editor** tab, or right-click a sound and choose **Create Mix…** to open the tab with that sound on a track. The comic-themed workspace keeps its timeline, track controls, selected-clip inspector, transport, and save actions together. Add sources from your library or use **Import audio** to copy external audio into the project. **Save to soundboard** renders a new WAV sound into the deck selected when Save was clicked; the editable mix stays open. **Export WAV** saves an external audio file.
 
-The editor supports up to 8 tracks and automatically saves its local draft (including source references, clip positions, cuts, fades, volumes, zoom, and playhead) to `%AppData%\SoundPad\Editor\draft.json`. Switching tabs or decks preserves your workspace. This draft is separate from library ZIP backups. **New mix** starts a fresh timeline; Undo can restore its previous tracks. Global Stop All also stops the editor preview.
+The editor supports up to 8 tracks and automatically saves its local draft (including source references, clip positions, cuts, fades, volumes, zoom, and playhead) to `%AppData%\SoundPad\Editor\draft.json`. Switching tabs or decks preserves your workspace. This draft is separate from library ZIP backups. **New mix** starts a fresh timeline and first offers to save unsaved changes as a project; Undo can restore the previous tracks. Global Stop All also stops the editor preview.
+
+### Projects
+
+**Save project** (**Ctrl+Shift+S**) keeps the editable mix under its name. **Projects** lists your saved mixes so you can open or delete them. Projects are only saved when you ask, in `%AppData%\SoundPad\Editor\Projects`, and saving again under the same name replaces the earlier version. They store the arrangement and refer to your sound files; they are not part of library ZIP backups. SoundPad keeps an audio file that a saved project still needs when you remove its sound from the library.
 
 ### Tracks and clips
 
@@ -652,6 +657,9 @@ The composer timeline is a multi-track canvas (up to 8 tracks). Each clip on the
 - **Add Sound** — opens a picker to add a sound from your library. It can be added to the selected track (at the playhead) or as a new track.
 - **Drag clips** — drag a clip body to move it left/right within its track or up/down to a different track. Clips on the source track are automatically cleaned up when it becomes empty.
 - **Trim handles** — hover near a clip's left or right edge; the cursor changes to a resize arrow. Drag to trim the clip's start or end point. Toggle handles on/off with the **Trim Handles** checkbox.
+
+- **Mute and solo** — **M** silences a track and **S** plays only that track (or several soloed tracks). Preview, Save, and Export all follow these switches.
+- **Several clips** — drag a box over empty space, **Ctrl+click** clips, or press **Ctrl+A**. Drag one of them to move them together along the timeline. Copy, Paste, Duplicate, and Delete also work on all of them.
 
 ### Tools
 
@@ -672,7 +680,7 @@ Press **C**, then click inside any clip to split it at that position. The left h
 Select any clip and use the **Clip Settings** panel on the right side of the editor:
 
 - **Volume** — 0–200 % slider with live label
-- **Fade In / Fade Out** — seconds, applied at render time
+- **Fade In / Fade Out** — drag the round handles at the top of the selected clip, or type seconds. A fade can cover up to half the clip
 - **Apply** — commits volume and fade changes with undo support
 - **Audio Settings…** — opens a detailed dialog with dB nudge buttons (+1/−1/+3/−3 dB) and fade presets (0.1 s, 0.25 s, 0.5 s)
 
@@ -682,11 +690,11 @@ Per-track volume sliders appear in the left label panel and are also undoable.
 
 ### Snap guides
 
-When **Snap** is checked, clip edges and cut positions snap to the playhead and to the edges of neighbouring clips within 12 pixels. The snap zone is pixel-based, so it stays consistent at any zoom level.
+When **Snap** is checked, both ends of a clip, cut positions, and loop marks snap to the nearest clip edge or the playhead within 12 pixels. The snap zone is pixel-based, so it stays consistent at any zoom level.
 
 ### Zoom and navigation
 
-Use **+** / **−** / **Fit** to zoom the timeline. The ruler and track canvas scroll in sync. Click or drag on the ruler to jump the playhead to that position. A running preview pauses while you hold it and continues where you let go.
+Use **+** / **−** / **Fit** to zoom the timeline. **Fit** shows the whole mix, even a long one. The ruler and track canvas scroll in sync. Click or drag on the ruler to jump the playhead to that position. A running preview pauses while you hold it and continues where you let go.
 
 ### Waveform preview
 
@@ -694,7 +702,7 @@ Each clip renders a peak waveform in the background the first time it appears. W
 
 ### Undo / Redo
 
-Every edit (add, move, trim, cut, split, delete, volume, fade, track volume) is undoable:
+Every edit (add, move, trim, cut, split, delete, volume, fade, track volume, mute, solo) is undoable:
 
 - **Ctrl+Z** — Undo
 - **Ctrl+Y** — Redo
@@ -702,6 +710,8 @@ Every edit (add, move, trim, cut, split, delete, volume, fade, track volume) is 
 ### Preview
 
 Click **Preview** (or press **Space**) to render the current mix from the playhead position through the Monitor Output device. Click **Stop** (or press **Space** again) to stop. Playing an unchanged mix again starts at once.
+
+Turn on **Loop** (or press **L**) to repeat a part. **Shift+drag** on the ruler marks the part, and **Shift+click** removes the mark. Without a mark, Loop repeats the selected clips, or the whole mix if nothing is selected. The view follows the playhead during a preview unless you scroll away.
 
 Mixes can be up to 10 minutes long. If a mix is too loud, the whole mix is turned down to avoid distortion, and the editor tells you by how much.
 

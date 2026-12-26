@@ -45,7 +45,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
     private Guid _selectedClipId = Guid.Empty;
 
     
-    private enum DragZone { Body, LeftEdge, RightEdge }
+    private enum DragZone { Body, LeftEdge, RightEdge, FadeIn, FadeOut }
     private record ClipHitInfo(int TrackIndex, Guid ClipId, DragZone Zone);
 
     private enum SnapTarget { None, Playhead, ClipEdge }
@@ -76,8 +76,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
     private Dictionary<Guid, double>? _rippleOrigStarts;
 
     
-    private MixClip? _clipboard;
-    private int      _clipboardSourceTrackIndex = -1;
+    private List<(int Track, MixClip Clip)> _clipboard = new();
 
     
     private double          _playheadSeconds;
@@ -110,7 +109,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
 
     
     private double _pixelsPerSecond = 100.0;
-    private const double MinPixelsPerSecond = 20.0;
+    private const double MinPixelsPerSecond = 1.0;
     private const double MaxPixelsPerSecond = 400.0;
     private const double TrackHeight        = 72.0;
     private const double TrackGap           = 4.0;
@@ -150,7 +149,8 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         InitializeDraft();
         Loaded += (_, _) => { RebuildTimeline(); SetToolVisual(); Focus(); };
         Unloaded += (_, _) => { StopAll(); ReleasePreview(); FlushDraft(); };
-        RulerCanvas.LostMouseCapture += (_, _) => FinishScrub();
+        RulerCanvas.LostMouseCapture += (_, _) => { FinishLoopMark(); FinishScrub(); };
+        TimelineCanvas.LostMouseCapture += (_, _) => FinishMarquee();
         MixNameBox.TextChanged += (_, _) => ScheduleDraft();
     }
 
@@ -260,7 +260,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         var copy = new List<MixTrack>(_tracks.Count);
         foreach (var t in _tracks)
         {
-            var tc = new MixTrack { Id = t.Id, Label = t.Label, Volume = t.Volume };
+            var tc = new MixTrack { Id = t.Id, Label = t.Label, Volume = t.Volume, Muted = t.Muted, Solo = t.Solo };
             foreach (var c in t.Clips)
                 tc.Clips.Add(new MixClip
                 {
@@ -390,6 +390,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         }
 
         DrawPlayhead();
+        DrawLoopRange();
         RefreshSelectedClipPanel();
         EditorEmptyText.Visibility = HasClips() ? Visibility.Collapsed : Visibility.Visible;
         UpdateTransportTime();
@@ -399,30 +400,27 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
     private void DrawRuler(double totalDur, double canvasW)
     {
         
-        int step = _pixelsPerSecond >= 100 ? 1
-                 : _pixelsPerSecond >= 40  ? 2
-                 : _pixelsPerSecond >= 20  ? 5
-                 : 10;
-        int majorEvery = _pixelsPerSecond >= 100 ? 5 : 3;
+        int major = RulerSteps.FirstOrDefault(s => s * _pixelsPerSecond >= 70, RulerSteps[^1]);
+        int parts = major switch { 1 => _pixelsPerSecond >= 200 ? 10 : 5, 2 or 120 => 4, 15 or 30 or 60 => 3, _ => 5 };
+        double minor = major / (double)parts;
 
-        int maxTick = ((int)Math.Ceiling(totalDur / step) + 4) * step;
-        for (int t = 0; t <= maxTick; t += step)
+        for (int i = 0; ; i++)
         {
-            double x = t * _pixelsPerSecond;
+            double x = i * minor * _pixelsPerSecond;
             if (x > canvasW) break;
-            bool major = t % (step * majorEvery) == 0;
+            bool isMajor = i % parts == 0;
             var tick = new Line
             {
-                X1 = x, Y1 = major ? 4 : 14, X2 = x, Y2 = 26,
+                X1 = x, Y1 = isMajor ? 4 : 14, X2 = x, Y2 = 26,
                 Stroke          = new SolidColorBrush(Color.FromArgb(160, 176, 190, 218)),
-                StrokeThickness = major ? 1.5 : 0.8
+                StrokeThickness = isMajor ? 1.5 : 0.8
             };
             RulerCanvas.Children.Add(tick);
-            if (major)
+            if (isMajor)
             {
                 var lbl = new TextBlock
                 {
-                    Text       = FormatTime(t),
+                    Text       = FormatTime(i / parts * major),
                     FontSize   = 10,
                     Foreground = new SolidColorBrush(Color.FromArgb(220, 176, 190, 218))
                 };
@@ -432,6 +430,8 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
             }
         }
     }
+
+    private static readonly int[] RulerSteps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
 
     private static string FormatTime(int s) =>
         s < 60 ? $"{s}s" : $"{s / 60}:{s % 60:D2}";
@@ -458,13 +458,13 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
             VerticalAlignment = VerticalAlignment.Center
         };
         var infoStack = new StackPanel { Margin = new Thickness(6, 4, 4, 2) };
-        infoStack.Children.Add(nameText);
+
         Grid.SetColumn(infoStack, 1);
 
         var volSlider = new Slider
         {
             Minimum = 0.0, Maximum = 1.5, Value = track.Volume,
-            Width = 64, VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 6, 4, 0),
             ToolTip = "Track volume"
         };
         volSlider.GotMouseCapture += (_, _) => PushUndo();
@@ -479,7 +479,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         {
             Content = "×", FontSize = 14,
             Padding = new Thickness(5, 0, 5, 2),
-            Margin  = new Thickness(2, 0, 4, 0),
+            Margin  = new Thickness(2, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Background  = Brushes.Transparent,
             BorderBrush = Brushes.Transparent,
@@ -496,18 +496,21 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
             StatusText.Text = "Track removed.";
         };
 
-        var rightPanel = new StackPanel { Orientation = Orientation.Horizontal };
-        rightPanel.Children.Add(volSlider);
-        rightPanel.Children.Add(removeBtn);
-        Grid.SetColumn(rightPanel, 2);
+        var nameRow = new DockPanel();
+        DockPanel.SetDock(removeBtn, Dock.Right);
+        nameRow.Children.Add(removeBtn);
+        nameRow.Children.Add(nameText);
+        var controlRow = new DockPanel();
+        controlRow.Children.Add(BuildTrackSwitches(idx));
+        controlRow.Children.Add(volSlider);
+        infoStack.Children.Add(nameRow);
+        infoStack.Children.Add(controlRow);
 
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.Children.Add(colorStrip);
         grid.Children.Add(infoStack);
-        grid.Children.Add(rightPanel);
 
         bool isSelected = (i == _selectedTrackIndex);
         var row = new Border
@@ -538,7 +541,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         double blockX = clip.StartOffsetSeconds * _pixelsPerSecond;
         double blockY = TrackGap + trackIndex * (TrackHeight + TrackGap);
 
-        bool selected = (clip.Id == _selectedClipId);
+        bool selected = IsSelected(clip.Id);
 
         bool trimEnabled = TrimHandlesCheckBox.IsChecked == true;
         var leftHandle = new Border
@@ -644,6 +647,11 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
                 });
         }
         blockContent.Children.Add(inner);
+        if (selected && SelectedCount == 1 && blockW >= 48)
+        {
+            blockContent.Children.Add(BuildFadeHandle(trackIndex, clip, blockW, fadeIn: true));
+            blockContent.Children.Add(BuildFadeHandle(trackIndex, clip, blockW, fadeIn: false));
+        }
 
         var block = new Border
         {
@@ -654,6 +662,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
             BorderBrush = (Brush)FindResource("ComicInkBrush"),
             BorderThickness = new Thickness(2),
             ClipToBounds = true,
+            Opacity      = MixTrack.IsAudible(_tracks[trackIndex], _tracks) ? 1 : 0.35,
             Cursor       = _activeTool == ComposerTool.Cut ? Cursors.Cross : Cursors.SizeAll,
             Tag          = new ClipHitInfo(trackIndex, clip.Id, DragZone.Body),
             Child        = blockContent
@@ -851,20 +860,35 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
     {
         if (SnapCheckBox.IsChecked != true) return new(rawSeconds, SnapTarget.None);
 
-        if (Math.Abs(rawSeconds - _playheadSeconds) <= SnapThresholdSeconds)
-            return new(_playheadSeconds, SnapTarget.Playhead);
+        var    best     = new SnapResult(rawSeconds, SnapTarget.None);
+        double distance = SnapThresholdSeconds;
+        void Consider(double seconds, SnapTarget target)
+        {
+            double d = Math.Abs(rawSeconds - seconds);
+            if (d > distance || (d == distance && best.Target != SnapTarget.None)) return;
+            distance = d;
+            best     = new(seconds, target);
+        }
 
+        Consider(_playheadSeconds, SnapTarget.Playhead);
         foreach (var track in _tracks)
             foreach (var clip in track.Clips)
             {
-                if (clip.Id == excludeClipId) continue;
-                double clipStart = clip.StartOffsetSeconds;
-                double clipEnd   = clipStart + GetClipEffectiveDuration(clip);
-                if (Math.Abs(rawSeconds - clipStart) <= SnapThresholdSeconds) return new(clipStart, SnapTarget.ClipEdge);
-                if (Math.Abs(rawSeconds - clipEnd)   <= SnapThresholdSeconds) return new(clipEnd,   SnapTarget.ClipEdge);
+                if (clip.Id == excludeClipId || _groupStarts?.ContainsKey(clip.Id) == true) continue;
+                Consider(clip.StartOffsetSeconds, SnapTarget.ClipEdge);
+                Consider(clip.StartOffsetSeconds + GetClipEffectiveDuration(clip), SnapTarget.ClipEdge);
             }
+        return best;
+    }
 
-        return new(rawSeconds, SnapTarget.None);
+    // Snaps whichever end of a moving clip is closest to a target.
+    private (double Start, SnapResult Guide) SnapBody(double start, double duration, Guid clipId)
+    {
+        var left  = SnapPositionEx(start, clipId);
+        var right = SnapPositionEx(start + duration, clipId);
+        bool useRight = right.Target != SnapTarget.None
+            && (left.Target == SnapTarget.None || Math.Abs(right.Seconds - start - duration) < Math.Abs(left.Seconds - start));
+        return useRight ? (right.Seconds - duration, right) : (left.Seconds, left);
     }
 
     private double SnapPosition(double rawSeconds, Guid excludeClipId = default)
@@ -876,7 +900,9 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
 
     private void Ruler_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        BeginScrub(e.GetPosition(RulerCanvas).X);
+        double x = e.GetPosition(RulerCanvas).X;
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) BeginLoopMark(x);
+        else BeginScrub(x);
         RulerCanvas.CaptureMouse();
         e.Handled = true;
     }
@@ -900,18 +926,20 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
     {
         if (!_isDraggingPlayhead) return;
         _isDraggingPlayhead = false;
-        bool resume = _resumeAfterScrub && _playheadSeconds < PreviewDuration - PreviewEndTolerance;
+        bool resume = _resumeAfterScrub && (_loopEnabled || _playheadSeconds < PreviewDuration - PreviewEndTolerance);
         _resumeAfterScrub = false;
         if (resume) StartPreview();
     }
 
     private void Ruler_MouseMove(object sender, MouseEventArgs e)
     {
-        if (_isDraggingPlayhead) ScrubTo(e.GetPosition(RulerCanvas).X);
+        if (_loopMarkStart is not null) MarkLoopTo(e.GetPosition(RulerCanvas).X);
+        else if (_isDraggingPlayhead) ScrubTo(e.GetPosition(RulerCanvas).X);
     }
 
     private void Ruler_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        FinishLoopMark();
         FinishScrub();
         RulerCanvas.ReleaseMouseCapture();
     }
@@ -930,17 +958,29 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
             return;
         }
 
+        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         var hit = FindClipHit(e.OriginalSource as DependencyObject);
         if (hit is null)
         {
-            _selectedClipId = Guid.Empty;
-            RebuildTimeline();
+            BeginMarquee(pos, keepSelection: ctrl);
+            TimelineCanvas.CaptureMouse();
+            e.Handled = true;
             return;
         }
 
-        if (_selectedClipId != hit.ClipId)
+        if (ctrl)
         {
-            _selectedClipId = hit.ClipId;
+            ToggleSelected(hit.ClipId);
+            RebuildTimeline();
+            e.Handled = true;
+            return;
+        }
+
+        bool keepGroup = hit.Zone == DragZone.Body && SelectedCount > 1 && IsSelected(hit.ClipId);
+        if (keepGroup) SetSelection(SelectedIds(), hit.ClipId);
+        else if (_selectedClipId != hit.ClipId || SelectedCount > 1)
+        {
+            SetSelection([hit.ClipId], hit.ClipId);
             RebuildTimeline();
         }
 
@@ -957,12 +997,14 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         _dragStartX             = pos.X;
         _dragStartY             = pos.Y;
         CaptureDragLimits(clip, hit.TrackIndex);
+        _dragOriginalFade = hit.Zone == DragZone.FadeIn ? clip.FadeInSeconds : clip.FadeOutSeconds;
         _preDragSnapshot = DeepCopyTracks();
+        if (keepGroup) CaptureGroup(); else _groupStarts = null;
 
         
         _rippleGroup      = null;
         _rippleOrigStarts = null;
-        if (_activeTool == ComposerTool.Ripple && hit.Zone == DragZone.Body)
+        if (_activeTool == ComposerTool.Ripple && hit.Zone == DragZone.Body && !keepGroup)
         {
             double moverOrigStart = clip.StartOffsetSeconds;
             _rippleGroup = _tracks[hit.TrackIndex].Clips
@@ -982,6 +1024,11 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
     {
         var pos = e.GetPosition(TimelineCanvas);
 
+        if (_marqueeStart is not null)
+        {
+            MarqueeTo(pos);
+            return;
+        }
         if (!_isDragging)
         {
             if (_activeTool == ComposerTool.Cut) UpdateCutPreviewLine(pos);
@@ -1007,9 +1054,22 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
 
         switch (_dragZone)
         {
+            case DragZone.FadeIn:
+            case DragZone.FadeOut:
+                DragFadeTo(clip, _dragZone == DragZone.FadeIn, _dragOriginalFade + (_dragZone == DragZone.FadeIn ? deltaX : -deltaX));
+                break;
+
             case DragZone.Body:
             {
-                if (_activeTool == ComposerTool.Ripple && _rippleGroup != null && _rippleOrigStarts != null)
+                if (_groupStarts is not null)
+                {
+                    if (!_dragUndoPushed) break;
+                    var snapGroup = SnapBody(_dragOriginalOffset + deltaX, GetClipEffectiveDuration(clip), _dragClipId);
+                    MoveGroupBy(snapGroup.Start - _dragOriginalOffset);
+                    MoveClipBlocks();
+                    if (snapGroup.Guide.Target != SnapTarget.None) ShowSnapGuide(snapGroup.Guide); else HideSnapGuide();
+                }
+                else if (_activeTool == ComposerTool.Ripple && _rippleGroup != null && _rippleOrigStarts != null)
                 {
                     
                     
@@ -1041,8 +1101,8 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
                 {
                     
                     double rawOffset = _dragOriginalOffset + deltaX;
-                    var    snapBody  = SnapPositionEx(rawOffset, _dragClipId);
-                    double proposed  = Math.Max(0.0, snapBody.Seconds);
+                    var (snapped, snapBody) = SnapBody(rawOffset, GetClipEffectiveDuration(clip), _dragClipId);
+                    double proposed  = Math.Max(0.0, snapped);
 
                     
                     int targetTrack = Math.Clamp(
@@ -1133,7 +1193,16 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
 
     private void Timeline_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (_marqueeStart is not null)
+        {
+            FinishMarquee();
+            TimelineCanvas.ReleaseMouseCapture();
+            return;
+        }
         if (!_isDragging) return;
+        // A plain click on one of several selected clips selects only that one.
+        if (_groupStarts is not null && !_dragUndoPushed) SetSelection([_dragClipId], _dragClipId);
+        _groupStarts       = null;
         _isDragging        = false;
         _preDragSnapshot   = null;
         _dragTrackSnapshot = null;
@@ -1161,7 +1230,8 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         var clip = FindClip(hit.TrackIndex, hit.ClipId);
         if (clip is null) return;
 
-        _selectedClipId     = hit.ClipId;
+        if (IsSelected(hit.ClipId)) SetSelection(SelectedIds(), hit.ClipId);
+        else SetSelection([hit.ClipId], hit.ClipId);
         _selectedTrackIndex = hit.TrackIndex;
         RebuildTimeline();
 
@@ -1417,78 +1487,33 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
 
     private void CopyClip()
     {
-        if (_selectedClipId == Guid.Empty) return;
-        var (trackIdx, clip) = FindClipInAllTracks(_selectedClipId);
-        if (clip is null) return;
-
-        _clipboard = new MixClip
-        {
-            SoundItemId           = clip.SoundItemId,
-            StartOffsetSeconds    = clip.StartOffsetSeconds,
-            LocalTrimStartSeconds = clip.LocalTrimStartSeconds,
-            LocalTrimEndSeconds   = clip.LocalTrimEndSeconds,
-            Volume                = clip.Volume,
-            FadeInSeconds         = clip.FadeInSeconds,
-            FadeOutSeconds        = clip.FadeOutSeconds,
-            Effects = clip.Effects is null ? null : new(clip.Effects),
-        };
-        _clipboardSourceTrackIndex = trackIdx;
-        StatusText.Text = "Clip copied.";
+        var selected = SelectedClips();
+        if (selected.Count == 0) return;
+        _clipboard = selected.Select(s => (s.Track, CloneClip(s.Clip))).ToList();
+        StatusText.Text = selected.Count == 1 ? "Clip copied." : $"{selected.Count} clips copied.";
     }
 
     private void PasteClip()
     {
-        if (_clipboard is null) return;
-        int targetTrack = _selectedTrackIndex >= 0 && _selectedTrackIndex < _tracks.Count
-            ? _selectedTrackIndex
-            : (_clipboardSourceTrackIndex >= 0 && _clipboardSourceTrackIndex < _tracks.Count
-                ? _clipboardSourceTrackIndex : 0);
-        if (_tracks.Count == 0) return;
-
+        if (_clipboard.Count == 0 || _tracks.Count == 0) return;
         PushUndo();
-        var pasted = new MixClip
-        {
-            SoundItemId           = _clipboard.SoundItemId,
-            StartOffsetSeconds    = _playheadSeconds,
-            LocalTrimStartSeconds = _clipboard.LocalTrimStartSeconds,
-            LocalTrimEndSeconds   = _clipboard.LocalTrimEndSeconds,
-            Volume                = _clipboard.Volume,
-            FadeInSeconds         = _clipboard.FadeInSeconds,
-            FadeOutSeconds        = _clipboard.FadeOutSeconds,
-            Effects = _clipboard.Effects is null ? null : new(_clipboard.Effects),
-        };
-        pasted.StartOffsetSeconds = FindFreeStart(targetTrack, _playheadSeconds, GetClipEffectiveDuration(pasted));
-        bool moved = pasted.StartOffsetSeconds > _playheadSeconds + 0.001;
-        _tracks[targetTrack].Clips.Add(pasted);
-        _selectedClipId = pasted.Id;
-        RebuildTimeline();
-        StatusText.Text = moved ? "Clip pasted in the next free space on this track." : "Clip pasted at playhead.";
+        // One clip goes to the selected track. Several keep their own tracks and spacing.
+        var clips = _clipboard.Select(c => (Track: Math.Min(c.Track, _tracks.Count - 1), Clip: CloneClip(c.Clip))).ToList();
+        if (clips.Count == 1 && _selectedTrackIndex >= 0 && _selectedTrackIndex < _tracks.Count)
+            clips[0] = (_selectedTrackIndex, clips[0].Clip);
+        bool moved = PlaceClips(clips, _playheadSeconds) > _playheadSeconds + 0.001;
+        string what = clips.Count == 1 ? "Clip" : $"{clips.Count} clips";
+        StatusText.Text = moved ? $"{what} pasted in the next free space." : $"{what} pasted at playhead.";
     }
 
     private void DuplicateClip()
     {
-        if (_selectedClipId == Guid.Empty) return;
-        var (trackIdx, clip) = FindClipInAllTracks(_selectedClipId);
-        if (clip is null) return;
-
+        var selected = SelectedClips();
+        if (selected.Count == 0) return;
         PushUndo();
-        double effectiveDur = GetClipEffectiveDuration(clip);
-        var dup = new MixClip
-        {
-            SoundItemId           = clip.SoundItemId,
-            StartOffsetSeconds    = clip.StartOffsetSeconds + effectiveDur,
-            LocalTrimStartSeconds = clip.LocalTrimStartSeconds,
-            LocalTrimEndSeconds   = clip.LocalTrimEndSeconds,
-            Volume                = clip.Volume,
-            FadeInSeconds         = clip.FadeInSeconds,
-            FadeOutSeconds        = clip.FadeOutSeconds,
-            Effects = clip.Effects is null ? null : new(clip.Effects),
-        };
-        dup.StartOffsetSeconds = FindFreeStart(trackIdx, dup.StartOffsetSeconds, effectiveDur);
-        _tracks[trackIdx].Clips.Add(dup);
-        _selectedClipId = dup.Id;
-        RebuildTimeline();
-        StatusText.Text = "Clip duplicated.";
+        double end = selected.Max(s => s.Clip.StartOffsetSeconds + GetClipEffectiveDuration(s.Clip));
+        PlaceClips(selected.Select(s => (s.Track, CloneClip(s.Clip))).ToList(), end);
+        StatusText.Text = selected.Count == 1 ? "Clip duplicated." : $"{selected.Count} clips duplicated.";
     }
 
     
@@ -1549,6 +1574,14 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         bool ctrl  = (e.KeyboardDevice.Modifiers & ModifierKeys.Control) != 0;
         bool shift = (e.KeyboardDevice.Modifiers & ModifierKeys.Shift)   != 0;
 
+        if (SoundPickerOverlay.Visibility == Visibility.Visible || ProjectsOverlay.Visibility == Visibility.Visible)
+        {
+            if (e.Key != Key.Escape) return;
+            SoundPickerOverlay.Visibility = ProjectsOverlay.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && shift && e.Key == Key.S) { SaveProject(); e.Handled = true; return; }
         if (Keyboard.FocusedElement is System.Windows.Controls.TextBox or ComboBox) return;
 
         switch (e.Key)
@@ -1556,6 +1589,10 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
             case Key.Z when ctrl && !shift: Undo();                        e.Handled = true; break;
             case Key.Y when ctrl:           Redo();                        e.Handled = true; break;
             case Key.Z when ctrl && shift:  Redo();                        e.Handled = true; break;
+            case Key.A when ctrl:           SelectAllClips();              e.Handled = true; break;
+            case Key.L when !ctrl:          ToggleLoop();                  e.Handled = true; break;
+            case Key.Escape when _selectedClipId != Guid.Empty:
+                _selectedClipId = Guid.Empty; RebuildTimeline();           e.Handled = true; break;
             case Key.A when !ctrl:          SetTool(ComposerTool.Select);  e.Handled = true; break;
             case Key.C when !ctrl:          SetTool(ComposerTool.Cut);     e.Handled = true; break;
             case Key.R when !ctrl:          SetTool(ComposerTool.Ripple);  e.Handled = true; break;
@@ -1581,13 +1618,13 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
 
     private void DeleteSelectedClip()
     {
-        if (_selectedClipId == Guid.Empty) return;
-        var (trackIdx, found) = FindClipInAllTracks(_selectedClipId);
-        if (found is null) return;
+        var ids = SelectedIds();
+        if (ids.Count == 0) return;
         PushUndo();
-        RemoveClip(trackIdx, _selectedClipId);
+        foreach (var id in ids) RemoveClip(FindClipInAllTracks(id).TrackIndex, id);
+        _selectedClipId = Guid.Empty;
         RebuildTimeline();
-        StatusText.Text = "Clip removed.";
+        StatusText.Text = ids.Count == 1 ? "Clip removed." : $"{ids.Count} clips removed.";
     }
 
     
@@ -1636,18 +1673,19 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
     
     
 
-    private void ZoomIn_Click(object sender, RoutedEventArgs e)
-    {
-        _pixelsPerSecond = Math.Min(MaxPixelsPerSecond, _pixelsPerSecond * 1.4);
-        _clipFullDurations.Clear();
-        RebuildTimeline();
-    }
+    private void ZoomIn_Click(object sender, RoutedEventArgs e)  => ZoomAroundPlayhead(1.4);
+    private void ZoomOut_Click(object sender, RoutedEventArgs e) => ZoomAroundPlayhead(1 / 1.4);
 
-    private void ZoomOut_Click(object sender, RoutedEventArgs e)
+    // Keeps the playhead in place on screen, or the middle of the view if it is not visible.
+    private void ZoomAroundPlayhead(double factor)
     {
-        _pixelsPerSecond = Math.Max(MinPixelsPerSecond, _pixelsPerSecond / 1.4);
-        _clipFullDurations.Clear();
+        double offset = TimelineScrollViewer.HorizontalOffset, width = TimelineScrollViewer.ViewportWidth;
+        double x = _playheadSeconds * _pixelsPerSecond - offset;
+        if (x < 0 || x > width) x = width / 2;
+        double seconds = (offset + x) / _pixelsPerSecond;
+        _pixelsPerSecond = Math.Clamp(_pixelsPerSecond * factor, MinPixelsPerSecond, MaxPixelsPerSecond);
         RebuildTimeline();
+        TimelineScrollViewer.ScrollToHorizontalOffset(Math.Max(0, seconds * _pixelsPerSecond - x));
     }
 
     private void ZoomFit_Click(object sender, RoutedEventArgs e)
@@ -1859,7 +1897,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         cm.Items.Add(Make("Clip Audio Settings…",           () => OpenClipSettings(trackIdx, clip)));
         cm.Items.Add(new Separator());
         cm.Items.Add(Make("Copy  (Ctrl+C)",                () => { _selectedClipId = clip.Id; CopyClip(); }));
-        cm.Items.Add(Make("Paste at Playhead  (Ctrl+V)",   () => PasteClip(), _clipboard is not null));
+        cm.Items.Add(Make("Paste at Playhead  (Ctrl+V)",   () => PasteClip(), _clipboard.Count > 0));
         cm.Items.Add(Make("Duplicate  (Ctrl+D)",           () => { _selectedClipId = clip.Id; DuplicateClip(); }));
         cm.Items.Add(new Separator());
         cm.Items.Add(Make("Split at Playhead  (S)",        () => { _selectedClipId = clip.Id; SplitSelectedClipAtPlayhead(); }));
@@ -1871,7 +1909,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         cm.Items.Add(new Separator());
         cm.Items.Add(Make("Ripple From Here",              () => { _selectedClipId = clip.Id; SetTool(ComposerTool.Ripple); }));
         cm.Items.Add(new Separator());
-        cm.Items.Add(Make("Delete Clip",                   () => { _selectedClipId = clip.Id; DeleteSelectedClip(); }));
+        cm.Items.Add(Make(SelectedCount > 1 ? $"Delete {SelectedCount} Clips" : "Delete Clip",                   () => { _selectedClipId = clip.Id; DeleteSelectedClip(); }));
 
         return cm;
     }
@@ -1909,7 +1947,11 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
 
     private void RefreshSelectedClipPanel()
     {
-        if (!TryGetSelectedClip(out int trackIndex, out var clip))
+        int count = SelectedCount;
+        ClipInfoPlaceholder.Text = count > 1
+            ? $"{count} clips selected. Drag one of them to move them together, or press Delete to remove them."
+            : "Select a clip to adjust volume and fades.";
+        if (count > 1 || !TryGetSelectedClip(out int trackIndex, out var clip))
         {
             ClipInfoPlaceholder.Visibility = Visibility.Visible;
             ClipInfoContent.Visibility     = Visibility.Collapsed;
@@ -2155,7 +2197,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         if (!HasClips()) { StatusText.Text = "Add a sound to preview your mix."; return; }
         var engine = _engineProvider();
         if (engine is null) { StatusText.Text = "Choose a monitor output in Settings to preview audio."; return; }
-        if (!AllSourcesAvailable()) return;
+        if (!AllSourcesAvailable() || !HasAudibleTrack()) return;
         PreviewButton.IsEnabled = false;
         StopButton.IsEnabled = true;
         var tracksCopy = DeepCopyTracks();
@@ -2181,12 +2223,15 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
             }
             var sound = _previewMix;
             double length = sound.Duration.TotalSeconds;
-            if (_playheadSeconds >= length - PreviewEndTolerance) _playheadSeconds = 0;
+            var (from, to) = _loopEnabled ? GetLoopRange(length) : (0, length);
+            if (_playheadSeconds < from || _playheadSeconds >= to - PreviewEndTolerance) _playheadSeconds = from;
+            int first = CachedSound.ToSamples(from);
             _previewEngine = engine;
-            _previewHandle = engine.Play(sound, 1f, CachedSound.ToSamples(_playheadSeconds), sound.TotalSamples, 0, 0);
-            StatusText.Text = "Previewing on your monitor output." + LoudnessNote(_previewMixGain)
+            _previewHandle = engine.Play(sound, 1f, [(first, Math.Min(CachedSound.ToSamples(to), sound.TotalSamples))],
+                0, 0, CachedSound.ToSamples(_playheadSeconds) - first, _loopEnabled);
+            StatusText.Text = (_loopEnabled ? "Previewing in a loop. Press L to turn it off." : "Previewing on your monitor output.") + LoudnessNote(_previewMixGain)
                 + (ContentDuration() > MixRenderer.MaxMixSeconds ? " Only the first 10 minutes are played." : "");
-            StartPreviewTimer(_playheadSeconds, length);
+            StartPreviewTimer(_playheadSeconds, from, to, _loopEnabled);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -2198,8 +2243,9 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         }
     }
 
-    private void StartPreviewTimer(double previewStartSeconds, double length)
+    private void StartPreviewTimer(double previewStartSeconds, double from, double to, bool loop)
     {
+        _playheadWasVisible = true;
         double startWall = Environment.TickCount64 / 1000.0;
 
         _previewTimer?.Stop();
@@ -2207,9 +2253,11 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         _previewTimer.Tick += (_, _) =>
         {
             // The output reads ahead, so the clock decides when the last audio has been heard.
-            _playheadSeconds = Math.Min(length, previewStartSeconds + Environment.TickCount64 / 1000.0 - startWall);
+            double position = previewStartSeconds + Environment.TickCount64 / 1000.0 - startWall;
+            _playheadSeconds = loop ? from + (position - from) % (to - from) : Math.Min(to, position);
             MovePlayheadVisual();
-            if (_playheadSeconds >= length) StopAll();
+            FollowPlayhead();
+            if (!loop && _playheadSeconds >= to) StopAll();
         };
         _previewTimer.Start();
     }
@@ -2275,7 +2323,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
         string mixName = MixNameBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(mixName)) { StatusText.Text = "Give your mix a name first."; MixNameBox.Focus(); return; }
         if (!AllSourcesAvailable()) return;
-        if (IsTooLong()) return;
+        if (IsTooLong() || !HasAudibleTrack()) return;
         var target = CaptureSaveTarget?.Invoke();
         if (target is null) { StatusText.Text = "No destination soundboard is available."; return; }
         StopAll();
@@ -2302,7 +2350,7 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
             if (_disposed) return;
             target(result.Item, result.Sound);
             outputPath = null;
-            StatusText.Text = $"Saved {mixName} to your soundboard. Your editable mix stays open." + LoudnessNote(result.Gain);
+            StatusText.Text = $"Saved {mixName} to your soundboard. Your editable mix stays open." + SilentTracksNote() + LoudnessNote(result.Gain);
             FlushDraft();
         }
         catch (Exception ex)
@@ -2321,9 +2369,12 @@ public partial class SoundEditorWorkspace : UserControl, IDisposable
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
-        if (IsSaving) return;
+        if (IsSaving || !ConfirmLeavingMix()) return;
         StopAll();
         PushUndo();
+        _projectFile = null;
+        _savedProjectKey = "";
+        ClearLoop();
         _tracks.Clear();
         _selectedClipId = Guid.Empty;
         _selectedTrackIndex = -1;

@@ -10,5 +10,12 @@ public sealed class MixTrack
     
     public float         Volume { get; set; } = 1.0f;
 
+    public bool          Muted  { get; set; }
+    public bool          Solo   { get; set; }
+
     public List<MixClip> Clips  { get; set; } = new();
+
+    // A solo track silences all tracks that are not solo. Mute always wins.
+    public static bool IsAudible(MixTrack track, IEnumerable<MixTrack> all)
+        => !track.Muted && (track.Solo || !all.Any(t => t.Solo));
 }

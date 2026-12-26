@@ -32,9 +32,11 @@
                     <TextBlock Text="Layer it. Cut it. Make it yours." FontSize="12" Foreground="#171B30" />
                 </StackPanel>
                 <WrapPanel Grid.Column="1" VerticalAlignment="Center" MaxWidth="690">
-                    <ui:TextBox x:Name="MixNameBox" Width="190" PlaceholderText="Untitled Mix" Margin="0,0,8,0" Text="Untitled Mix" />
-                    <ui:Button Content="New mix" Background="#FFF6DE" Foreground="#090D18" Click="Cancel_Click" Margin="0,0,6,0" />
-                    <ui:Button x:Name="AddSoundButton" Content="Add from library" Background="#FFF6DE" Foreground="#090D18" Click="AddSound_Click" Margin="0,0,6,0" ToolTip="Add a sound from your library" />
+                    <ui:TextBox x:Name="MixNameBox" Width="190" PlaceholderText="Untitled Mix" Margin="0,0,8,6" Text="Untitled Mix" />
+                    <ui:Button Content="New mix" Background="#FFF6DE" Foreground="#090D18" Click="Cancel_Click" Margin="0,0,6,6" />
+                    <ui:Button Content="Save project" Background="#FFF6DE" Foreground="#090D18" Click="SaveProject_Click" Margin="0,0,6,6" ToolTip="Save this editable mix so you can open it again later (Ctrl+Shift+S)" />
+                    <ui:Button Content="Projects" Background="#FFF6DE" Foreground="#090D18" Click="Projects_Click" Margin="0,0,6,6" ToolTip="Open a saved mix" />
+                    <ui:Button x:Name="AddSoundButton" Content="Add from library" Background="#FFF6DE" Foreground="#090D18" Click="AddSound_Click" Margin="0,0,6,6" ToolTip="Add a sound from your library" />
                     <ui:Button x:Name="ImportAudioButton" Content="Import audio" Background="#FFF6DE" Foreground="#090D18" Click="ImportAudio_Click" Margin="0,0,6,0" />
                     <ui:Button x:Name="SaveButton" Content="Save to soundboard" Background="{StaticResource ComicCyanBrush}" Foreground="#090D18" ToolTip="Save mix to the active soundboard (Ctrl+S)" Click="Save_Click" Appearance="Primary" Margin="0" />
                 </WrapPanel>
@@ -47,7 +49,7 @@
                 <ui:Button x:Name="RippleToolButton" Content="Ripple" Click="RippleTool_Click" Margin="0,0,8,6" ToolTip="Ripple tool (R) — drag moves clip and all clips after it on the same track" Padding="10,5" />
                 <ui:Button x:Name="UndoButton" Content="Undo" Click="Undo_Click" IsEnabled="False" Margin="0,0,8,6" ToolTip="Undo (Ctrl+Z)" Padding="10,5" />
                 <ui:Button x:Name="RedoButton" Content="Redo" Click="Redo_Click" IsEnabled="False" Margin="0,0,8,6" ToolTip="Redo (Ctrl+Y)" Padding="10,5" />
-                <CheckBox x:Name="SnapCheckBox" Content="Snap" VerticalAlignment="Center" Margin="0,0,8,6" ToolTip="Snap clip edges and cuts to playhead and other clip edges" />
+                <CheckBox x:Name="SnapCheckBox" Content="Snap" VerticalAlignment="Center" Margin="0,0,8,6" ToolTip="Snap both ends of a clip, cuts, and loop marks to the playhead and other clips" />
                 <CheckBox x:Name="TrimHandlesCheckBox" Content="Trim Handles" VerticalAlignment="Center" IsChecked="True" Margin="0,0,8,6" Click="TrimHandlesCheckBox_Click" ToolTip="Enable left/right edge drag handles on clips for trimming" />
                 <ui:Button x:Name="DeleteLeftButton" Content="Del Left" Click="DeleteLeft_Click" Margin="0,0,8,6" ToolTip="Delete left of playhead on selected clip" Padding="10,5" />
                 <ui:Button x:Name="DeleteRightButton" Content="Del Right" Click="DeleteRight_Click" Margin="0,0,8,6" ToolTip="Delete right of playhead on selected clip" Padding="10,5" />
@@ -141,16 +143,31 @@
                 <WrapPanel VerticalAlignment="Center">
                     <ui:Button x:Name="PreviewButton" Content="▶ Preview" Click="Preview_Click" Margin="0,0,6,0" ToolTip="Preview from playhead (Space)" />
                     <ui:Button x:Name="StopButton" Content="■ Stop" Click="Stop_Click" IsEnabled="False" Margin="0,0,6,0" ToolTip="Stop preview (Space)" />
+                    <ui:Button x:Name="LoopButton" Content="Loop" Click="Loop_Click" Margin="0,0,6,0" ToolTip="Loop the marked part, the selected clips, or the whole mix (L). Shift+drag on the ruler to mark a part." />
                     <TextBlock x:Name="TransportTimeText" Text="00:00.0 / 00:00.0" FontSize="14" FontWeight="Bold" Foreground="{StaticResource ComicCyanBrush}" Margin="12,0,20,0" VerticalAlignment="Center" />
                     <ui:Button Content="-" Click="ZoomOut_Click" Width="36" Margin="0,0,5,0" ToolTip="Zoom Out" />
                     <ui:Button Content="+" Click="ZoomIn_Click" Width="36" Margin="0,0,5,0" ToolTip="Zoom In" />
-                    <ui:Button Content="Fit" Click="ZoomFit_Click" Width="44" Margin="0,0,5,0" ToolTip="Zoom to Fit timeline" />
+                    <ui:Button Content="Fit" Click="ZoomFit_Click" Width="54" Margin="0,0,5,0" ToolTip="Zoom to Fit timeline" />
                 </WrapPanel>
             </DockPanel>
         </Border>
         <Border Grid.Row="4" Padding="22,0,22,10">
             <TextBlock x:Name="StatusText" Text="Ready — Select tool active" Opacity="1" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
         </Border>
+        <Grid x:Name="ProjectsOverlay" Grid.Row="2" Visibility="Collapsed" Panel.ZIndex="51" Background="#A0000000">
+            <Border Width="520" MaxHeight="460" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="20" BorderBrush="{StaticResource ComicInkBrush}" BorderThickness="3">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="YOUR PROJECTS" FontSize="24" Margin="0,0,0,12" FontFamily="Impact" Foreground="{StaticResource ComicYellowBrush}" />
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
+                        <ui:Button Content="Close" Click="ProjectsClose_Click" />
+                        <ui:Button x:Name="ProjectOpenButton" DockPanel.Dock="Right" Content="Open" Appearance="Primary" Click="ProjectOpen_Click" />
+                        <ui:Button x:Name="ProjectDeleteButton" DockPanel.Dock="Right" Content="Delete" Click="ProjectDelete_Click" Margin="0,0,8,0" />
+                    </DockPanel>
+                    <TextBlock x:Name="ProjectsEmptyText" DockPanel.Dock="Top" Text="No saved projects yet. Click Save project to keep the mix you are working on." TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <ListBox x:Name="ProjectsList" MinHeight="160" MaxHeight="280" SelectionMode="Single" SelectionChanged="ProjectsList_SelectionChanged" MouseDoubleClick="ProjectOpen_Click" />
+                </DockPanel>
+            </Border>
+        </Grid>
         <Grid x:Name="SoundPickerOverlay" Grid.Row="2" Visibility="Collapsed" Panel.ZIndex="50" Background="#A0000000">
             <Border Width="580" MaxHeight="500" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="20" BorderBrush="{StaticResource ComicInkBrush}" BorderThickness="3">
                 <Grid>

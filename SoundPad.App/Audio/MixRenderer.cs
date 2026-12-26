@@ -47,7 +47,7 @@ public static class MixRenderer
     public const int MaxMixSeconds = 600;
     private const int MaxMixSamples = 48000 * 2 * MaxMixSeconds;
 
-    private sealed record Job(MixClip Clip, float TrackGain, SoundItem Item, CachedSound Sound,
+    private sealed record Job(MixClip Clip, bool Audible, float TrackGain, SoundItem Item, CachedSound Sound,
         List<(int S, int E)> Segments, Dictionary<string, double> Effects);
 
     public static float[] Render(
@@ -72,7 +72,7 @@ public static class MixRenderer
                 var segments = EffectProcessor.GetSegments(sound, item);
                 var effects  = AudioEffectCatalog.Resolve(item, clip.Effects);
                 jobs.Add((SourceKey(clip.SoundItemId, segments, effects),
-                    new Job(clip, track.Volume * track.Volume, item, sound, segments, effects)));
+                    new Job(clip, MixTrack.IsAudible(track, tracks), track.Volume * track.Volume, item, sound, segments, effects)));
             }
 
         var mix       = Array.Empty<float>();
@@ -80,7 +80,7 @@ public static class MixRenderer
         var block     = new float[16384];
 
         // Pieces cut from the same sound share one processed source.
-        foreach (var group in jobs.GroupBy(j => j.Key, j => j.Job))
+        foreach (var group in jobs.Where(j => j.Job.Audible).GroupBy(j => j.Key, j => j.Job))
         {
             cancellation.ThrowIfCancellationRequested();
             var first    = group.First();

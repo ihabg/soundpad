@@ -24,6 +24,7 @@ internal static class EditorSpeedChecks
                 VoiceAndExtrasChecks.Run(check);
                 CableChecks.Run(check);
                 EditorFixChecks.Run(check);
+                EditorToolChecks.Run(check);
                 var owner = new Window();
                 new System.Windows.Interop.WindowInteropHelper(owner).EnsureHandle();
                 var samples = new float[60 * 96000];

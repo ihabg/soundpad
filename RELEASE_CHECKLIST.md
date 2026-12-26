@@ -1,3 +1,12 @@
+# SoundPad v1.22.1 — Release validation
+
+- 309 automated audio and workspace checks, including 5 new checks for Alt, F10, Alt+Tab, Tab outlines, and recording Alt shortcuts.
+- The outline was reproduced on v1.22.0 code before the fix.
+- Packaging verification covers self-contained Release output, Inno Setup compilation, portable ZIP contents, SHA256 hashes, and starting the packaged app.
+- First-time installation on a PC without VB-CABLE was not tested.
+
+---
+
 # SoundPad v1.22.0 — Release validation
 
 - 304 automated audio and workspace checks, including 42 new checks for projects, mute and solo, fades, loop preview, selecting several clips, snapping, zoom, Edit window undo, and the 8D effect.

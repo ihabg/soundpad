@@ -50,7 +50,7 @@ Play sounds to any output device, route them into Discord and games with the inc
 
 ## Installation
 
-1. Download **SoundPad-Setup-1.21.0.exe** from the Releases page.
+1. Download **SoundPad-Setup-1.21.1.exe** from the Releases page.
 2. Run the installer. No administrator password is needed — it installs per-user to  
    `%LocalAppData%\Programs\SoundPad`.
 3. Keep **Set up the virtual microphone** ticked, so Discord and games can hear SoundPad. Windows asks for administrator permission for this step only. The option is hidden if VB-CABLE is already installed.

@@ -1,3 +1,12 @@
+# SoundPad v1.21.1 — Release validation
+
+- 262 automated audio and workspace checks, including 25 new checks for stereo alignment, shared effect processing, preview seeking, clip placement, trimming, waveforms, and mix limits.
+- Effect rendering and clip dragging measured against v1.21.0.
+- Packaging verification covers self-contained Release output, Inno Setup compilation, portable ZIP contents, SHA256 hashes, and starting the packaged app.
+- First-time installation on a PC without VB-CABLE was not tested.
+
+---
+
 # SoundPad v1.21.0 — Release validation
 
 - 237 automated audio and workspace checks, including 24 new checks for virtual microphone setup, restart, repair, damaged packages, default devices, and automatic selection.

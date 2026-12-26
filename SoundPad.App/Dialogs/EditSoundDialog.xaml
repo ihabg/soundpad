@@ -38,7 +38,7 @@
                 <ColumnDefinition Width="18" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer FocusVisualStyle="{x:Null}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="0,0,4,0">
                     <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{StaticResource ComicInkBrush}" BorderThickness="2" CornerRadius="8" Padding="16" Margin="0,0,0,14">
                         <StackPanel>
@@ -90,7 +90,7 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer FocusVisualStyle="{x:Null}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{StaticResource ComicInkBrush}" BorderThickness="2" CornerRadius="8" Padding="16" Margin="0,0,0,14">
                         <StackPanel>
                             <TextBlock Text="TRIM &amp; FADE" FontFamily="Impact" FontSize="21" FontWeight="SemiBold" Foreground="{StaticResource ComicCyanBrush}" Margin="0,0,0,4" />
@@ -137,7 +137,7 @@
                                 <Slider x:Name="ZoomSlider" Minimum="1" Maximum="10" Value="1" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ZoomSlider_ValueChanged" />
                             </DockPanel>
                             <Border Height="190" Background="#171B30" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="2" CornerRadius="6" ClipToBounds="True" Margin="0,0,0,0">
-                                <ScrollViewer x:Name="WaveformScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Hidden" SizeChanged="WaveformScrollViewer_SizeChanged">
+                                <ScrollViewer FocusVisualStyle="{x:Null}" x:Name="WaveformScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Hidden" SizeChanged="WaveformScrollViewer_SizeChanged">
                                     <StackPanel Orientation="Vertical">
                                         <Canvas x:Name="RulerCanvas" Height="20" Background="Transparent" IsHitTestVisible="False" />
                                         <Canvas x:Name="WaveformCanvas" Height="152" Background="Transparent" Cursor="Arrow" MouseLeftButtonDown="Waveform_MouseDown" MouseLeftButtonUp="Waveform_MouseUp" MouseMove="Waveform_MouseMove" MouseRightButtonDown="Waveform_MouseRightDown" />

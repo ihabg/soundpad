@@ -31,7 +31,7 @@
                 <TextBlock Text="Create, rename, and organize your categories." FontSize="12" Foreground="#171B30" Margin="0,4,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer FocusVisualStyle="{x:Null}" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Border Margin="20,0,20,16" Padding="16" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{StaticResource ComicInkBrush}" BorderThickness="2" CornerRadius="8">
                 <StackPanel Margin="0">
                     <TextBlock Text="YOUR CATEGORIES" FontSize="21" FontWeight="SemiBold" Foreground="{StaticResource ComicCyanBrush}" Margin="0,0,0,8" FontFamily="Impact" />

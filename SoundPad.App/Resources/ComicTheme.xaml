@@ -157,6 +157,7 @@
     <!-- Own the header layout as well as the buttons so the Fluent tab strip
          cannot clip the rounded trailing edge of each header. -->
     <Style x:Key="ComicNavigation" TargetType="TabControl">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabControl">

@@ -79,7 +79,7 @@
             </Border>
 
             <!-- ── Pad area ────────────────────────────────────────────────── -->
-            <ScrollViewer Grid.Row="1"
+            <ScrollViewer FocusVisualStyle="{x:Null}" Grid.Row="1"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
                           Padding="6,4">

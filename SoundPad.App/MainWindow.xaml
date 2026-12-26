@@ -90,7 +90,7 @@
                                 <ui:SymbolIcon Symbol="Add20"/>
                             </ui:Button.Icon>
                         </ui:Button>
-                        <ScrollViewer x:Name="DeckScroller"
+                        <ScrollViewer FocusVisualStyle="{x:Null}" x:Name="DeckScroller"
                                       HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Disabled">
                             <StackPanel x:Name="DeckChipsPanel" Orientation="Horizontal"/>
@@ -308,7 +308,7 @@
                             DragOver="SoundsArea_DragOver"
                             DragLeave="SoundsArea_DragLeave"
                             Drop="SoundsArea_Drop">
-                        <ScrollViewer x:Name="SoundsScroller" VerticalScrollBarVisibility="Auto"
+                        <ScrollViewer FocusVisualStyle="{x:Null}" x:Name="SoundsScroller" VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
                                 <StackPanel x:Name="SoundsPanel"/>
@@ -343,7 +343,7 @@
                     </StackPanel>
                     <Grid Grid.Row="1">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="2*" MinWidth="300"/></Grid.ColumnDefinitions>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ScrollViewer FocusVisualStyle="{x:Null}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="0,0,4,6">
                                 <ui:Card Padding="20" Margin="0,0,0,16">
                                     <StackPanel>
@@ -492,7 +492,7 @@
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                 <TextBlock Text="RECENT RECORDINGS" FontFamily="Impact" FontSize="23"/>
                                 <TextBlock x:Name="RecordingCountText" Grid.Row="1" Text="Your clips will appear here." Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,5,0,14" TextWrapping="Wrap"/>
-                                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ScrollViewer FocusVisualStyle="{x:Null}" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                     <StackPanel>
                                         <TextBlock x:Name="EmptyRecordingsText" Text="Nothing captured yet. Save a replay clip or start a new recording." TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Margin="0,16"/>
                                         <StackPanel x:Name="RecentRecordingsPanel"/>
@@ -526,7 +526,7 @@
                         <TextBlock Text="Settings" VerticalAlignment="Center"/>
                     </StackPanel>
                 </TabItem.Header>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" FocusVisualStyle="{x:Null}">
                     <StackPanel Margin="24,18,24,16">
 
                         <Grid Margin="0,0,0,14">
@@ -1209,7 +1209,7 @@
                                                    Visibility="Collapsed"/>
 
                                         <!-- Release notes (capped at 80px, collapsed when empty) -->
-                                        <ScrollViewer x:Name="UpdateBodyScroll"
+                                        <ScrollViewer FocusVisualStyle="{x:Null}" x:Name="UpdateBodyScroll"
                                                       MaxHeight="80"
                                                       VerticalScrollBarVisibility="Auto"
                                                       HorizontalScrollBarVisibility="Disabled"

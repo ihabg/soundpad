@@ -1,6 +1,7 @@
 using SoundPad.App.Services;
 using System;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
@@ -9,6 +10,25 @@ namespace SoundPad.App;
 
 public partial class App : Application
 {
+    // Pressing Alt or F10 on its own makes Windows look for a menu bar and outline the focused control.
+    // No SoundPad window has a menu bar. Shortcuts such as Alt+F4 are separate keys and still work, and
+    // windows that record a shortcut read these keys earlier, in PreviewKeyDown.
+    internal static void KeepAltFromShowingOutlines()
+    {
+        var useMouse = typeof(InputManager).GetProperty(nameof(InputManager.MostRecentInputDevice))?.GetSetMethod(nonPublic: true);
+        void Ignore(object sender, KeyEventArgs e)
+        {
+            bool alone = e.Key == Key.System && (e.SystemKey is Key.LeftAlt or Key.RightAlt or Key.F10);
+            if (!alone && e.Key is not (Key.LWin or Key.RWin)) return;
+            if (alone) e.Handled = true;
+            // WPF also outlines the focused control when a window comes back, for example after Alt+Tab, if
+            // the keyboard was used last. There is no public way to say that this key does not count.
+            useMouse?.Invoke(InputManager.Current, [InputManager.Current.PrimaryMouseDevice]);
+        }
+        EventManager.RegisterClassHandler(typeof(Window), Keyboard.KeyDownEvent, new KeyEventHandler(Ignore));
+        EventManager.RegisterClassHandler(typeof(Window), Keyboard.KeyUpEvent, new KeyEventHandler(Ignore));
+    }
+
     private void Application_Startup(object sender, StartupEventArgs e)
     {
         StartupLogger.Log("App.Application_Startup begin");
@@ -59,6 +79,8 @@ public partial class App : Application
             }
             catch { }
         };
+
+        KeepAltFromShowingOutlines();
 
         StartupLogger.Log("Applying theme");
         try

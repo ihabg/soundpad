@@ -17,7 +17,9 @@ internal static class CreativeEffects
         float factor = (float)Math.Pow(2, semitones / 12);
         // Each channel owns its phase-vocoder state. Flush the FFT latency with
         // silence and remove it from the result, preserving the source ending.
-        for (int channel = 0; channel < format.Channels; channel++)
+        // The channels are independent, so they are processed side by side; mono content only once.
+        bool mono = format.Channels == 2 && SameChannels(samples);
+        Parallel.For(0, mono ? 1 : format.Channels, channel =>
         {
             var shifter = new SmbPitchShifter();
             var block = new float[blockSize];
@@ -34,9 +36,18 @@ internal static class CreativeEffects
                         samples[destination * format.Channels + channel] = block[i];
                 }
             }
-        }
+        });
+        if (mono)
+            for (int i = 0; i + 1 < samples.Length; i += 2) samples[i + 1] = samples[i];
         LimitPeak(samples);
         return samples;
+    }
+
+    private static bool SameChannels(float[] samples)
+    {
+        for (int i = 0; i + 1 < samples.Length; i += 2)
+            if (samples[i] != samples[i + 1]) return false;
+        return true;
     }
 
     internal static float[] Echo(float[] samples, WaveFormat format, double amount)

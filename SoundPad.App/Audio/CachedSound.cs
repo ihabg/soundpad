@@ -19,6 +19,10 @@ public class CachedSound
     public int Channels => TargetFormat.Channels;
     public int TotalSamples { get; }
     public int TotalFrames => TotalSamples / Channels;
+    // Position in the interleaved samples. Always a whole frame, so left and right never swap.
+    public static int ToSamples(double seconds)
+        => (int)Math.Clamp(Math.Round(seconds * TargetFormat.SampleRate), 0, int.MaxValue / TargetFormat.Channels) * TargetFormat.Channels;
+
     public TimeSpan Duration => TimeSpan.FromSeconds((double)TotalSamples / (SampleRate * Channels));
     internal bool IsDiskBacked => _disk is not null;
     internal long ResidentBytes => (long)_memory.Length * sizeof(float);

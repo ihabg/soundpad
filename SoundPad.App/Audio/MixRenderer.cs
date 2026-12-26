@@ -1,156 +1,181 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Threading;
 using SoundPad.App.Models;
 using SoundPad.App.Services;
 
 namespace SoundPad.App.Audio;
 
+// Gain is below 1 when the whole mix had to be turned down to avoid clipping.
+public sealed record MixResult(float[] Samples, float Gain);
+
+// Keeps processed sources between renders, so only changed clips are processed again.
+// Long sounds are kept on disk by CachedSound.
+public sealed class MixRenderCache
+{
+    private const long MaxResidentBytes = 32L * 1024 * 1024;
+    private readonly Dictionary<string, CachedSound> _sounds = new();
+
+    internal CachedSound? Find(string key)
+    {
+        lock (_sounds) return _sounds.GetValueOrDefault(key);
+    }
+
+    internal void Add(string key, CachedSound sound)
+    {
+        lock (_sounds)
+            if (_sounds.Values.Sum(s => s.ResidentBytes) + sound.ResidentBytes <= MaxResidentBytes)
+                _sounds[key] = sound;
+    }
+
+    internal void KeepOnly(IReadOnlySet<string> keys)
+    {
+        lock (_sounds)
+            foreach (var key in _sounds.Keys.Where(k => !keys.Contains(k)).ToList()) _sounds.Remove(key);
+    }
+
+    public void Clear()
+    {
+        lock (_sounds) _sounds.Clear();
+    }
+}
+
 public static class MixRenderer
 {
-    
-    private const int MaxMixSamples = 48000 * 2 * 600;
+    public const int MaxMixSeconds = 600;
+    private const int MaxMixSamples = 48000 * 2 * MaxMixSeconds;
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
+    private sealed record Job(MixClip Clip, float TrackGain, SoundItem Item, CachedSound Sound,
+        List<(int S, int E)> Segments, Dictionary<string, double> Effects);
+
     public static float[] Render(
         IReadOnlyList<MixTrack>                tracks,
         IReadOnlyDictionary<Guid, SoundItem>   soundItems,
         IReadOnlyDictionary<Guid, CachedSound> cachedSounds)
+        => RenderMix(tracks, soundItems, cachedSounds).Samples;
+
+    public static MixResult RenderMix(
+        IReadOnlyList<MixTrack>                tracks,
+        IReadOnlyDictionary<Guid, SoundItem>   soundItems,
+        IReadOnlyDictionary<Guid, CachedSound> cachedSounds,
+        MixRenderCache?                        cache = null,
+        CancellationToken                      cancellation = default)
     {
-        
-        int sr = CachedSound.TargetFormat.SampleRate * CachedSound.TargetFormat.Channels;
-
-        var trackData = new List<(int Offset, float[] Samples)>();
-        int mixLength = 0;
-
+        var jobs = new List<(string Key, Job Job)>();
         foreach (var track in tracks)
-        {
-            float trackGain = track.Volume * track.Volume; 
-
             foreach (var clip in track.Clips)
             {
                 if (!soundItems.TryGetValue(clip.SoundItemId, out var item))    continue;
                 if (!cachedSounds.TryGetValue(clip.SoundItemId, out var sound)) continue;
+                var segments = EffectProcessor.GetSegments(sound, item);
+                var effects  = AudioEffectCatalog.Resolve(item, clip.Effects);
+                jobs.Add((SourceKey(clip.SoundItemId, segments, effects),
+                    new Job(clip, track.Volume * track.Volume, item, sound, segments, effects)));
+            }
 
-                
-                var segments = GetSegmentsForItem(sound, item);
-                float[] rendered;
-                try
+        var mix       = Array.Empty<float>();
+        int mixLength = 0;
+        var block     = new float[16384];
+
+        // Pieces cut from the same sound share one processed source.
+        foreach (var group in jobs.GroupBy(j => j.Key, j => j.Job))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var first    = group.First();
+            var source   = first.Sound;
+            var segments = first.Segments;
+            if (AudioEffectCatalog.HasEffects(first.Effects))
+            {
+                source   = cache?.Find(group.Key) ?? Process(first, group.Key, cache, cancellation);
+                segments = [(0, source.TotalSamples)];
+            }
+            int sourceLength = segments.Sum(s => s.E - s.S);
+
+            foreach (var job in group)
+            {
+                var clip = job.Clip;
+                int offset = CachedSound.ToSamples(clip.StartOffsetSeconds);
+                if (offset >= MaxMixSamples) continue;
+                double trimStart = clip.LocalTrimStartSeconds ?? 0;
+                int start = Math.Min(CachedSound.ToSamples(trimStart), sourceLength);
+                int length = sourceLength - start;
+                // Measured on the timeline, so clips that touch leave no gap between them.
+                if (clip.LocalTrimEndSeconds is { } trimEnd)
+                    length = Math.Clamp(CachedSound.ToSamples(clip.StartOffsetSeconds + trimEnd - trimStart) - offset, 0, length);
+                if (length <= 0) continue;
+
+                int end = (int)Math.Min((long)offset + length, MaxMixSamples);
+                if (end > mix.Length) Array.Resize(ref mix, end);
+                mixLength = Math.Max(mixLength, end);
+
+                float gain  = job.Item.Volume * job.Item.Volume * clip.Volume * job.TrackGain;
+                int fadeIn  = Math.Min(CachedSound.ToSamples(clip.FadeInSeconds),  length / 2);
+                int fadeOut = Math.Min(CachedSound.ToSamples(clip.FadeOutSeconds), length / 2);
+
+                for (int done = 0; done < end - offset;)
                 {
-                    rendered = EffectProcessor.Render(
-                        sound, segments, AudioEffectCatalog.Resolve(item, clip.Effects));
+                    int count = Math.Min(block.Length, end - offset - done);
+                    CopySource(source, segments, start + done, block, count);
+                    for (int i = 0; i < count; i++)
+                    {
+                        int   position = done + i;
+                        float g        = gain;
+                        if (position < fadeIn)            g *= (float)position / fadeIn;
+                        if (position >= length - fadeOut) g *= (float)(length - 1 - position) / fadeOut;
+                        mix[offset + position] += block[i] * g;
+                    }
+                    done += count;
                 }
-                catch (Exception ex)
-                {
-                    AppLogger.Error("MixRenderer",
-                        $"Clip render failed for '{item.DisplayName}'", ex);
-                    continue;
-                }
-
-                if (rendered.Length == 0) continue;
-
-                
-                int localStart = clip.LocalTrimStartSeconds.HasValue
-                    ? Math.Clamp((int)(clip.LocalTrimStartSeconds.Value * sr), 0, rendered.Length)
-                    : 0;
-                int localEnd = clip.LocalTrimEndSeconds.HasValue
-                    ? Math.Clamp((int)(clip.LocalTrimEndSeconds.Value * sr), localStart, rendered.Length)
-                    : rendered.Length;
-                int clipLen = localEnd - localStart;
-                if (clipLen <= 0) continue;
-
-                
-                
-                
-                float soundGain = item.Volume * item.Volume;
-                float clipGain  = clip.Volume;                
-                float totalGain = soundGain * clipGain * trackGain;
-
-                int fadeInSamples  = Math.Clamp((int)(clip.FadeInSeconds  * sr), 0, clipLen / 2);
-                int fadeOutSamples = Math.Clamp((int)(clip.FadeOutSeconds * sr), 0, clipLen / 2);
-
-                var processed = new float[clipLen];
-                for (int i = 0; i < clipLen; i++)
-                {
-                    float g = totalGain;
-                    if (fadeInSamples  > 0 && i < fadeInSamples)
-                        g *= (float)i / fadeInSamples;
-                    if (fadeOutSamples > 0 && i >= clipLen - fadeOutSamples)
-                        g *= (float)(clipLen - 1 - i) / fadeOutSamples;
-                    processed[i] = rendered[localStart + i] * g;
-                }
-
-                
-                int offsetSamples = Math.Max(0, (int)(clip.StartOffsetSeconds * sr));
-                int endSample = offsetSamples + clipLen;
-                if (endSample > mixLength) mixLength = endSample;
-
-                trackData.Add((offsetSamples, processed));
             }
         }
-
-        if (trackData.Count == 0) return Array.Empty<float>();
-
-        if (mixLength > MaxMixSamples) mixLength = MaxMixSamples;
-
-        
-        var mix = new float[mixLength];
-        foreach (var (offset, samples) in trackData)
-        {
-            int copyLen = Math.Min(samples.Length, mixLength - offset);
-            if (copyLen <= 0) continue;
-            for (int i = 0; i < copyLen; i++)
-                mix[offset + i] += samples[i];
-        }
+        cache?.KeepOnly(jobs.Select(j => j.Key).ToHashSet());
+        if (mixLength == 0) return new MixResult(Array.Empty<float>(), 1);
 
         float peak = 0f;
-        foreach (float s in mix)
-        {
-            float abs = MathF.Abs(s);
-            if (abs > peak) peak = abs;
-        }
-        if (peak > 1.0f)
-        {
-            float scale = 1.0f / peak;
-            for (int i = 0; i < mix.Length; i++)
-                mix[i] *= scale;
-        }
-
-        return mix;
+        foreach (float s in mix) peak = Math.Max(peak, MathF.Abs(s));
+        if (peak <= 1.0f) return new MixResult(mix, 1);
+        float scale = 1.0f / peak;
+        for (int i = 0; i < mix.Length; i++) mix[i] *= scale;
+        return new MixResult(mix, scale);
     }
 
-    
-    
-    private static List<(int S, int E)> GetSegmentsForItem(CachedSound sound, SoundItem item)
+    private static CachedSound Process(Job job, string key, MixRenderCache? cache, CancellationToken cancellation)
     {
-        int sr = sound.SampleRate * sound.Channels;
+        try
+        {
+            var processed = new CachedSound(EffectProcessor.Render(job.Sound, job.Segments, job.Effects));
+            cancellation.ThrowIfCancellationRequested();
+            cache?.Add(key, processed);
+            return processed;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLogger.Error("MixRenderer", $"Clip render failed for '{job.Item.DisplayName}'", ex);
+            throw new InvalidOperationException(
+                $"the effects on '{job.Item.DisplayName}' could not be processed. Reset its effects or remove the clip.", ex);
+        }
+    }
 
-        int globalStart = item.TrimStartSeconds.HasValue
-            ? Math.Clamp((int)(item.TrimStartSeconds.Value * sr), 0, sound.TotalSamples) : 0;
-        int globalEnd = item.TrimEndSeconds.HasValue
-            ? Math.Clamp((int)(item.TrimEndSeconds.Value * sr), globalStart, sound.TotalSamples)
-            : sound.TotalSamples;
+    private static string SourceKey(Guid id, List<(int S, int E)> segments, Dictionary<string, double> effects)
+        => id + "|" + string.Join(";", segments.Select(s => $"{s.S}-{s.E}")) + "|"
+            + string.Join(";", effects.OrderBy(p => p.Key, StringComparer.Ordinal)
+                .Select(p => p.Key + "=" + p.Value.ToString("R", CultureInfo.InvariantCulture)));
 
-        if (item.Segments is null || item.Segments.Count == 0)
-            return [(globalStart, globalEnd)];
-
-        var result = item.Segments
-            .Select(s => (
-                S: Math.Clamp((int)(s.StartSeconds * sr), 0, sound.TotalSamples),
-                E: Math.Clamp((int)(s.EndSeconds   * sr), 0, sound.TotalSamples)
-            ))
-            .Where(s => s.S < s.E)
-            .ToList();
-
-        return result.Count > 0 ? result : [(globalStart, globalEnd)];
+    // Copies from the joined segments, as if the removed parts did not exist.
+    private static void CopySource(CachedSound sound, List<(int S, int E)> segments, int from, float[] block, int count)
+    {
+        int written = 0;
+        foreach (var (s, e) in segments)
+        {
+            int length = e - s;
+            if (from >= length) { from -= length; continue; }
+            int copy = Math.Min(length - from, count - written);
+            sound.CopySamples(s + from, block, written, copy);
+            written += copy;
+            from = 0;
+            if (written == count) return;
+        }
     }
 }

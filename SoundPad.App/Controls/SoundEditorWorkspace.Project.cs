@@ -128,9 +128,12 @@ public partial class SoundEditorWorkspace
         return false;
     }
 
+    private double ContentDuration()
+        => _tracks.SelectMany(t => t.Clips).Select(c => c.StartOffsetSeconds + GetClipEffectiveDuration(c)).DefaultIfEmpty(0).Max();
+
     private void UpdateTransportTime()
     {
-        double duration = _tracks.SelectMany(t => t.Clips).Select(c => c.StartOffsetSeconds + GetClipEffectiveDuration(c)).DefaultIfEmpty(0).Max();
+        double duration = ContentDuration();
         TransportTimeText.Text = $"{TimeSpan.FromSeconds(Math.Max(0, _playheadSeconds)):mm\\:ss\\.f} / {TimeSpan.FromSeconds(duration):mm\\:ss\\.f}";
     }
 
@@ -182,7 +185,7 @@ public partial class SoundEditorWorkspace
 
     private async void ExportWav_Click(object sender, RoutedEventArgs e)
     {
-        if (IsSaving || !HasClips() || !AllSourcesAvailable()) return;
+        if (IsSaving || !HasClips() || !AllSourcesAvailable() || IsTooLong()) return;
         var picker = new SaveFileDialog { Title = "Export your mix", Filter = "WAV audio|*.wav", FileName = "SoundPad Mix.wav", DefaultExt = ".wav" };
         if (picker.ShowDialog(Window.GetWindow(this)) != true) return;
         StopAll();
@@ -191,14 +194,15 @@ public partial class SoundEditorWorkspace
         var tracks = DeepCopyTracks(); var items = BuildSoundItemMap(); var sounds = _cachedSounds.ToDictionary();
         try
         {
-            await Task.Run(() =>
+            float gain = await Task.Run(() =>
             {
-                var mix = MixRenderer.Render(tracks, items, sounds);
+                var (mix, gain) = MixRenderer.RenderMix(tracks, items, sounds, _renderCache);
                 if (mix.Length == 0) throw new InvalidOperationException("This mix has no audio.");
                 using var writer = new WaveFileWriter(picker.FileName, CachedSound.TargetFormat);
                 writer.WriteSamples(mix, 0, mix.Length);
+                return gain;
             });
-            StatusText.Text = "WAV exported. Your editable mix stays open.";
+            StatusText.Text = "WAV exported. Your editable mix stays open." + LoudnessNote(gain);
         }
         catch (Exception ex) { StatusText.Text = $"Could not export mix: {ex.Message}"; }
         finally { _exporting = false; ExportWavButton.IsEnabled = true; SaveFinished?.Invoke(); }
@@ -208,6 +212,7 @@ public partial class SoundEditorWorkspace
     {
         if (_disposed) return;
         StopAll();
+        ReleasePreview();
         FlushDraft();
         _disposed = true;
         _draftTimer?.Stop();

@@ -3833,11 +3833,10 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private static (int Start, int End, int FadeIn, int FadeOut) GetTrimFadeParams(
         CachedSound sound, SoundItem item)
     {
-        int sr = sound.SampleRate * sound.Channels;
-        int start    = item.TrimStartSeconds.HasValue ? (int)(item.TrimStartSeconds.Value * sr) : 0;
-        int end      = item.TrimEndSeconds.HasValue   ? (int)(item.TrimEndSeconds.Value   * sr) : -1;
-        int fadeIn   = item.FadeInSeconds.HasValue    ? (int)(item.FadeInSeconds.Value    * sr) : 0;
-        int fadeOut  = item.FadeOutSeconds.HasValue   ? (int)(item.FadeOutSeconds.Value   * sr) : 0;
+        int start    = CachedSound.ToSamples(item.TrimStartSeconds ?? 0);
+        int end      = item.TrimEndSeconds.HasValue ? CachedSound.ToSamples(item.TrimEndSeconds.Value) : -1;
+        int fadeIn   = CachedSound.ToSamples(item.FadeInSeconds  ?? 0);
+        int fadeOut  = CachedSound.ToSamples(item.FadeOutSeconds ?? 0);
         return (start, end, fadeIn, fadeOut);
     }
 
@@ -3846,30 +3845,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     
     
     private static List<(int S, int E)> GetSegments(CachedSound sound, SoundItem item)
-    {
-        int sr          = sound.SampleRate * sound.Channels;
-        int globalStart = item.TrimStartSeconds.HasValue
-            ? Math.Clamp((int)(item.TrimStartSeconds.Value * sr), 0, sound.TotalSamples)
-            : 0;
-        int globalEnd   = item.TrimEndSeconds.HasValue
-            ? Math.Clamp((int)(item.TrimEndSeconds.Value   * sr), globalStart, sound.TotalSamples)
-            : sound.TotalSamples;
-
-        if (item.Segments is null || item.Segments.Count == 0)
-            return [(globalStart, globalEnd)];
-
-        var result = item.Segments
-            .Select(s => (
-                S: Math.Clamp((int)(s.StartSeconds * sr), 0, sound.TotalSamples),
-                E: Math.Clamp((int)(s.EndSeconds   * sr), 0, sound.TotalSamples)
-            ))
-            .Where(s => s.S < s.E)
-            .ToList();
-
-        return result.Count > 0 ? result : [(globalStart, globalEnd)];
-    }
-
-    
+        => EffectProcessor.GetSegments(sound, item);
 
     private void StopButton_Click(object sender, RoutedEventArgs e) => StopAllSounds();
 

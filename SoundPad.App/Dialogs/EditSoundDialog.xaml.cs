@@ -110,7 +110,8 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
     private DispatcherTimer? _playTimer;
     private DateTime         _playStartTime;
     private double           _playStartVisualSec; 
-    private double           _playheadVisualSec;  
+    private double           _playheadVisualSec;
+    private TranslateTransform? _playheadShift;
     private int _previewGeneration;
     private bool _resumeAfterScrub;
     private CachedSound? _renderedPreview;
@@ -414,7 +415,7 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
             double editedDur   = ComputeEditedDuration();
             _playheadVisualSec = Math.Clamp(XToVisual(x, w, editedDur), 0, editedDur);
             WaveformCanvas.Cursor = Cursors.Hand;
-            RedrawCanvas();
+            MovePlayhead();
             return;
         }
 
@@ -693,6 +694,8 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
                 pStart = Math.Clamp(pStart, 0, _peaks.Length - 1);
                 pEnd   = Math.Clamp(pEnd,   pStart, _peaks.Length - 1);
 
+                var waveform = new StreamGeometry();
+                using (var context = waveform.Open())
                 for (int b = pStart; b <= pEnd; b++)
                 {
                     double srcTime     = b / (double)(_peaks.Length - 1) * _duration;
@@ -700,13 +703,15 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
                     double vSec        = blk.VisualStart + offsetInBlk;
                     double px          = VisualToX(vSec, w, editedDur);
                     double amp         = _peaks[b] * maxAmp;
-                    canvas.Children.Add(new Line
-                    {
-                        X1 = px, Y1 = cy - amp, X2 = px, Y2 = cy + amp,
-                        Stroke = WaveformBrush, StrokeThickness = 1.0,
-                        IsHitTestVisible = false
-                    });
+                    context.BeginFigure(new Point(px, cy - amp), false, false);
+                    context.LineTo(new Point(px, cy + amp), true, false);
                 }
+                waveform.Freeze();
+                canvas.Children.Add(new Path
+                {
+                    Data = waveform, Stroke = WaveformBrush, StrokeThickness = 1.0,
+                    IsHitTestVisible = false
+                });
             }
 
             if (bi == _selectedSegmentIndex)
@@ -830,9 +835,11 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
 
         
         double phX = VisualToX(Math.Clamp(_playheadVisualSec, 0, editedDur), w, editedDur);
+        _playheadShift = new TranslateTransform(phX, 0);
         canvas.Children.Add(new Line
         {
-            X1 = phX, Y1 = 0, X2 = phX, Y2 = h,
+            X1 = 0, Y1 = 0, X2 = 0, Y2 = h,
+            RenderTransform = _playheadShift,
             Stroke = new SolidColorBrush(Color.FromRgb(255, 212, 90)), StrokeThickness = 2,
             StrokeDashArray = PlayheadDash,
             IsHitTestVisible = false
@@ -842,10 +849,11 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
         {
             Points = new PointCollection
             {
-                new Point(phX - 6, h),
-                new Point(phX + 6, h),
-                new Point(phX,     h - 10)
+                new Point(-6, h),
+                new Point(6,  h),
+                new Point(0,  h - 10)
             },
+            RenderTransform  = _playheadShift,
             Fill             = new SolidColorBrush(Color.FromRgb(255, 212, 90)),
             IsHitTestVisible = false
         });
@@ -866,6 +874,14 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
         }
 
         RedrawRuler();
+    }
+
+    // While playing or scrubbing only the playhead moves; the waveform is not drawn again.
+    private void MovePlayhead()
+    {
+        double editedDur = ComputeEditedDuration();
+        if (_playheadShift is null || editedDur <= 0) { RedrawCanvas(); return; }
+        _playheadShift.X = VisualToX(Math.Clamp(_playheadVisualSec, 0, editedDur), WaveformCanvas.ActualWidth, editedDur);
     }
 
     private static void AddRect(Canvas canvas, double x, double width, double height, Brush fill)
@@ -1197,7 +1213,7 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
 
     private List<(int S, int E)> ComputeEditorSegments(double startVisualSec)
     {
-        int sr     = _sound.SampleRate * _sound.Channels;
+        int At(double seconds) => Math.Min(CachedSound.ToSamples(seconds), _sound.TotalSamples);
         var blocks = BuildVisualBlocks();
         var result = new List<(int S, int E)>();
 
@@ -1205,15 +1221,15 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
         {
             if (startVisualSec >= blk.VisualEnd) continue; 
 
-            int s = Math.Clamp((int)(blk.SourceStart * sr), 0, _sound.TotalSamples);
-            int e = Math.Clamp((int)(blk.SourceEnd   * sr), 0, _sound.TotalSamples);
+            int s = At(blk.SourceStart);
+            int e = At(blk.SourceEnd);
             if (s >= e) continue;
 
             if (startVisualSec > blk.VisualStart)
             {
                 
                 double srcOffset = (startVisualSec - blk.VisualStart) * PlaybackSpeed;
-                s = Math.Clamp(s + (int)(srcOffset * sr), s, e);
+                s = Math.Min(s + CachedSound.ToSamples(srcOffset), e);
             }
 
             if (s < e) result.Add((s, e));
@@ -1222,8 +1238,8 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
         if (result.Count == 0)
         {
             
-            int s = Math.Clamp((int)(_segments[0].StartSeconds   * sr), 0, _sound.TotalSamples);
-            int e = Math.Clamp((int)(_segments[^1].EndSeconds * sr), s, _sound.TotalSamples);
+            int s = At(_segments[0].StartSeconds);
+            int e = At(_segments[^1].EndSeconds);
             if (s < e) result.Add((s, e));
         }
 
@@ -1352,9 +1368,8 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
 
         float uiVol    = (float)(VolumeSlider.Value / 100.0);
         float gain     = uiVol * uiVol;
-        int   sr       = source.SampleRate * source.Channels;
-        int   fadeInS  = _vFadeIn  > 0 ? (int)(_vFadeIn  * sr) : 0;
-        int   fadeOutS = _vFadeOut > 0 ? (int)(_vFadeOut * sr) : 0;
+        int   fadeInS  = CachedSound.ToSamples(_vFadeIn);
+        int   fadeOutS = CachedSound.ToSamples(_vFadeOut);
         int   skip     = (int)(startSec * source.SampleRate) * source.Channels;
 
         _previewHandle = _previewEngine.Play(source, gain, segments, fadeInS, fadeOutS, skip);
@@ -1428,14 +1443,14 @@ public partial class EditSoundDialog : Wpf.Ui.Controls.FluentWindow
         if (_playheadVisualSec >= editedDur)
         {
             _playheadVisualSec = editedDur;
-            RedrawCanvas();
+            MovePlayhead();
             StopPreview();
             return;
         }
 
         if (WaveformCanvas.ActualWidth > 0)
         {
-            RedrawCanvas();
+            MovePlayhead();
             if (_zoomFactor > 1) ScrollToShowPlayhead();
         }
     }

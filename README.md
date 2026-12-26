@@ -676,6 +676,8 @@ Select any clip and use the **Clip Settings** panel on the right side of the edi
 - **Apply** — commits volume and fade changes with undo support
 - **Audio Settings…** — opens a detailed dialog with dB nudge buttons (+1/−1/+3/−3 dB) and fade presets (0.1 s, 0.25 s, 0.5 s)
 
+Pasted, duplicated, and added clips use the next free space on their track, so they never cover another clip.
+
 Per-track volume sliders appear in the left label panel and are also undoable.
 
 ### Snap guides
@@ -684,11 +686,11 @@ When **Snap** is checked, clip edges and cut positions snap to the playhead and 
 
 ### Zoom and navigation
 
-Use **+** / **−** / **Fit** to zoom the timeline. The ruler and track canvas scroll in sync. Click anywhere on the ruler to jump the playhead to that position.
+Use **+** / **−** / **Fit** to zoom the timeline. The ruler and track canvas scroll in sync. Click or drag on the ruler to jump the playhead to that position. A running preview pauses while you hold it and continues where you let go.
 
 ### Waveform preview
 
-Each clip renders a peak waveform in the background the first time it appears. Waveforms update automatically as clips are added or the timeline is rebuilt.
+Each clip renders a peak waveform in the background the first time it appears. Waveforms update automatically and follow the clip's speed, reverse, and normalize settings, as well as cuts already saved on the sound.
 
 ### Undo / Redo
 
@@ -699,7 +701,9 @@ Every edit (add, move, trim, cut, split, delete, volume, fade, track volume) is 
 
 ### Preview
 
-Click **Preview** (or press **Space**) to render the current mix from the playhead position through the Monitor Output device. Click **Stop** (or press **Space** again) to stop.
+Click **Preview** (or press **Space**) to render the current mix from the playhead position through the Monitor Output device. Click **Stop** (or press **Space** again) to stop. Playing an unchanged mix again starts at once.
+
+Mixes can be up to 10 minutes long. If a mix is too loud, the whole mix is turned down to avoid distortion, and the editor tells you by how much.
 
 ### Save to Library
 

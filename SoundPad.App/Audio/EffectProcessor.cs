@@ -21,6 +21,19 @@ public static class EffectProcessor
     }
 
     
+    // The parts of a library sound that are kept, after its saved trim and cuts.
+    public static List<(int S, int E)> GetSegments(CachedSound sound, SoundItem item)
+    {
+        int At(double seconds) => Math.Min(CachedSound.ToSamples(seconds), sound.TotalSamples);
+        int start = At(item.TrimStartSeconds ?? 0);
+        int end   = item.TrimEndSeconds.HasValue ? Math.Max(start, At(item.TrimEndSeconds.Value)) : sound.TotalSamples;
+        var result = item.Segments?
+            .Select(s => (S: At(s.StartSeconds), E: At(s.EndSeconds)))
+            .Where(s => s.S < s.E)
+            .ToList();
+        return result is { Count: > 0 } ? result : [(start, end)];
+    }
+
     public static bool HasEffects(SoundItem item)
         => AudioEffectCatalog.HasEffects(AudioEffectCatalog.FromItem(item));
 
